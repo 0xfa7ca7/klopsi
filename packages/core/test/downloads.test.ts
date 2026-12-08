@@ -3,6 +3,8 @@ import { Readable } from "node:stream";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import { ContentCache } from "@klopsi/storage";
 import {
+  EXIT_CODES,
+  KlopsiError,
   datasetId,
   providerId,
   resourceId,
@@ -217,10 +219,103 @@ it("uses cached validators for a conditional request and reuses a 304 object", a
         "if-none-match": '"cached"',
         "if-modified-since": "Sat, 11 Jul 2026 10:00:00 GMT",
       },
+      // The conditional probe must not stack its own retry budget on top of the GET.
+      limits: { maxBytes: 100, timeoutMs: 100, retries: 0 },
     }),
   );
   expect(download).not.toHaveBeenCalled();
 });
+
+async function revalidationFixture(probeError: unknown) {
+  const downloadDir = await mkdtemp(join(tmpdir(), "klopsi-revalidation-failure-"));
+  const cache = new ContentCache(join(downloadDir, "cache"));
+  const object = await cache.putObject(Readable.from(["cached"]));
+  await cache.putMetadata(
+    "download:p:r",
+    "download-v1",
+    {
+      sha256: object.sha256,
+      bytes: object.bytes,
+      finalUrl: resource.url,
+      redirectChain: [resource.url],
+      etag: '"cached"',
+      retrievalSource: resource.url,
+    },
+    object.sha256,
+    -1,
+    { etag: '"cached"', source: resource.url },
+  );
+  const provider: DataProvider = {
+    descriptor: { id: providerId("p"), name: "p", capabilities: [] },
+    search: vi.fn(),
+    getDataset: vi.fn(async () => {
+      throw new Error("not needed");
+    }),
+    getResource: vi.fn(async () => resource),
+    listDatasetResources: vi.fn(),
+    resolveResource: vi.fn(async () => ({ resource, kind: "file", url: resource.url })),
+  };
+  const probe = vi.fn(async () => {
+    throw probeError;
+  });
+  const download = vi.fn(async (input: { destination: string }) => {
+    await writeFile(input.destination, "fresh");
+    return {
+      path: input.destination,
+      finalUrl: resource.url,
+      redirectChain: [resource.url],
+      bytes: 5,
+      sha256: createHash("sha256").update("fresh").digest("hex"),
+      attempts: 2,
+    };
+  });
+  const provenance = {
+    write: vi.fn(async (_artifact, _input, options: { sidecarPath: string }) => {
+      await writeFile(options.sidecarPath, "{}\n");
+      return options.sidecarPath;
+    }),
+  };
+  const service = new DownloadService({
+    registry: new ProviderRegistry([provider]),
+    providerId: "p",
+    downloader: { probe, download } as never,
+    provenance: provenance as never,
+    cache,
+    downloadDir,
+    limits: { maxBytes: 100, timeoutMs: 100, retries: 2 },
+  });
+  return { service, probe, download, destination: join(downloadDir, "result.txt") };
+}
+
+it("falls through to the retried GET when the revalidation probe fails transiently", async () => {
+  const fixture = await revalidationFixture(
+    new KlopsiError({
+      code: "DOWNLOAD_FAILED",
+      message: "The download request failed.",
+      exitCode: EXIT_CODES.PROVIDER_FAILURE,
+    }),
+  );
+  await expect(
+    fixture.service.resource(resource.id, { destination: fixture.destination }),
+  ).resolves.toMatchObject({ path: fixture.destination, attempts: 2 });
+  expect(await readFile(fixture.destination, "utf8")).toBe("fresh");
+  expect(fixture.download).toHaveBeenCalledWith(
+    expect.objectContaining({ limits: { maxBytes: 100, timeoutMs: 100, retries: 2 } }),
+  );
+});
+
+it.each(["DOWNLOAD_CANCELLED", "NETWORK_ADDRESS_FORBIDDEN"])(
+  "does not fall through to the GET when the revalidation probe fails with %s",
+  async (code) => {
+    const fixture = await revalidationFixture(
+      new KlopsiError({ code, message: code, exitCode: EXIT_CODES.PROVIDER_FAILURE }),
+    );
+    await expect(
+      fixture.service.resource(resource.id, { destination: fixture.destination }),
+    ).rejects.toMatchObject({ code });
+    expect(fixture.download).not.toHaveBeenCalled();
+  },
+);
 
 it("rejects an oversized cached object reused after a 304 response", async () => {
   const fixture = await cachedService(false);
