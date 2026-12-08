@@ -242,7 +242,7 @@ function isHttpNotFound(error: unknown): error is KlopsiError {
   return (
     error instanceof KlopsiError &&
     error.code === "DOWNLOAD_HTTP_ERROR" &&
-    error.message === "The download returned HTTP 404."
+    error.context?.status === 404
   );
 }
 

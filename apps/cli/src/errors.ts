@@ -42,6 +42,12 @@ export function writeReadableError(
 ): void {
   const presentation = createPresentation({ color: color && io.stderr.isTTY === true });
   const lines = [presentation.heading(`${error.code}: ${sanitizeTerminalText(error.message)}`)];
+  // Errors about one remote request carry its redacted URL; show it so the failure is traceable.
+  if (typeof error.context?.url === "string") {
+    // The colon stays outside the label literal: once escaped in the source map, a quoted label
+    // ending in a colon looks like a Windows drive path to the packaging test.
+    lines.push(`${presentation.command("URL")}: ${sanitizeTerminalText(error.context.url)}`);
+  }
   if (error.suggestion !== undefined) {
     lines.push(`${presentation.command("Suggestion:")} ${sanitizeTerminalText(error.suggestion)}`);
   }

@@ -6,6 +6,7 @@ import { EXIT_CODES, KlopsiError, type FailureExitCode } from "@klopsi/domain";
 import { request, type Dispatcher } from "undici";
 import { CacheLock } from "./cache-lock.js";
 import { isPublicAddress } from "./ip-policy.js";
+import { redactUrl } from "./redact-url.js";
 import {
   DEFAULT_DOWNLOAD_RETRIES,
   DEFAULT_RETRY_BASE_DELAY_MS,
@@ -229,13 +230,34 @@ function discardBody(response: FetchedResponse["response"]): void {
   response.body.destroy();
 }
 
-function httpError(response: FetchedResponse["response"], now: number): KlopsiError {
+/** A recommendation that fits the status class; retryable statuses point at the retry setting. */
+function httpSuggestion(status: number): string {
+  if (status === 404 || status === 410)
+    return "The server no longer serves this URL: the catalogue link may be dead or the service retired. Check the dataset page for a current link or contact the publisher.";
+  if (status === 401 || status === 403)
+    return "Access to this URL is restricted. Klopsi sends no credentials, so check the dataset page for access conditions.";
+  if (isRetryableHttpStatus(status))
+    return "The server reported a temporary condition and Klopsi retried up to the configured limit. Try again later, or raise --http-retries.";
+  if (status >= 500)
+    return "The server failed to handle the request. This is a problem at the publisher, not in the request Klopsi sent.";
+  return "The server rejected the request. Check the URL above against the dataset page.";
+}
+
+function httpError(fetched: FetchedResponse, now: number): KlopsiError {
+  const { response, url, chain } = fetched;
   const status = response.statusCode;
   const error = new KlopsiError({
     code: "DOWNLOAD_HTTP_ERROR",
-    message: `The download returned HTTP ${status}.`,
+    message: `The download from ${url.host} returned HTTP ${status}.`,
     exitCode: EXIT_CODES.PROVIDER_FAILURE,
-    context: { status },
+    suggestion: httpSuggestion(status),
+    context: {
+      status,
+      host: url.host,
+      // The URL that produced the status: after Klopsi's own rewriting and after redirects.
+      url: redactUrl(url.toString()),
+      ...(chain.length > 1 ? { redirectChain: chain.map(redactUrl) } : {}),
+    },
   });
   if (isRetryableHttpStatus(status)) {
     const retryAfterMs = parseRetryAfter(response.headers["retry-after"], now);
@@ -513,7 +535,7 @@ export class Downloader {
       const { response, url, chain } = fetched;
       if (response.statusCode < 200 || response.statusCode >= 300) {
         discardBody(response);
-        throw httpError(response, this.now());
+        throw httpError(fetched, this.now());
       }
       const declared = response.headers["content-length"];
       if (typeof declared === "string" && Number(declared) > input.limits.maxBytes) {

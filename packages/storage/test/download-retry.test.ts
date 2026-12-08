@@ -195,7 +195,7 @@ describe("Downloader retries", () => {
     const path = await destination();
     await expect(downloader.download(local(server.url, path))).rejects.toMatchObject({
       code: "DOWNLOAD_HTTP_ERROR",
-      message: "The download returned HTTP 503.",
+      message: expect.stringMatching(/ returned HTTP 503\.$/u) as unknown,
       exitCode: 4,
       context: { status: 503, attempts: 3 },
     });
@@ -245,7 +245,7 @@ describe("Downloader retries", () => {
     await expect(downloader.download(local(server.url, await destination()))).rejects.toMatchObject(
       {
         code: "DOWNLOAD_HTTP_ERROR",
-        message: `The download returned HTTP ${code}.`,
+        message: expect.stringMatching(new RegExp(` returned HTTP ${code}\\.$`, "u")) as unknown,
         exitCode: 4,
       },
     );
