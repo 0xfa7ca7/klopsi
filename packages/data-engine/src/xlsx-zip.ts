@@ -52,11 +52,11 @@ class BoundedFileReader implements Reader {
     return Promise.resolve(this.length);
   }
 
-  async read(offset: number, size: number): Promise<Uint8Array> {
+  async read(offset: number, size: number): Promise<Uint8Array<ArrayBuffer>> {
     if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(size) || offset < 0 || size < 0)
       throw new Error("Invalid ZIP read range.");
     if (offset + size > this.length) throw new Error("ZIP structure points beyond the file end.");
-    const bytes = new Uint8Array(size);
+    const bytes = new Uint8Array(new ArrayBuffer(size));
     const { bytesRead } = await this.handle.read(bytes, 0, size, offset);
     if (bytesRead !== size) throw new Error("Unexpected end of ZIP file.");
     return bytes;
@@ -93,7 +93,7 @@ export interface ZipPackage {
 /**
  * unzipit's public API inflates whole entries into memory, so streaming needs
  * the local-header offset, method, and CRC from its private `_rawEntry`. That
- * shape is verified against the exact pin (unzipit 1.4.3) in
+ * shape is verified against the exact pin (unzipit 2.1.1) in
  * test/xlsx-reader.test.ts; re-check it before bumping the dependency.
  */
 function packageEntry(entry: ZipEntry): PackageEntry {
@@ -108,9 +108,9 @@ function packageEntry(entry: ZipEntry): PackageEntry {
     throw new KlopsiError({
       code: "XLSX_ZIP_BACKEND_INCOMPATIBLE",
       message:
-        "The installed unzipit no longer exposes ZipEntry._rawEntry as in unzipit 1.4.3; the XLSX reader cannot stream entries.",
+        "The installed unzipit no longer exposes ZipEntry._rawEntry as in unzipit 2.1.1; the XLSX reader cannot stream entries.",
       exitCode: EXIT_CODES.INTERNAL,
-      suggestion: "Reinstall klopsi with its pinned dependencies (unzipit 1.4.3).",
+      suggestion: "Reinstall klopsi with its pinned dependencies (unzipit 2.1.1).",
     });
   return {
     name: entry.name,

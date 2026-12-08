@@ -344,6 +344,35 @@ describe("bounded XLSX reader", () => {
     ).rejects.toMatchObject({ code: "XLSX_LIMIT_EXCEEDED" });
   });
 
+  it("bounds the text retained for one worksheet row", async () => {
+    const wide = Array.from({ length: 8 }, () => "x".repeat(600));
+    const path = await writeFixtureXlsx(join(root, "wide-row.xlsx"), {
+      sheets: [{ name: "W", rows: rows([["a", "b"], wide]) }],
+    });
+    expect(await readAll(path, "W")).toHaveLength(2);
+    const bounded = await openXlsxWorkbook(path, { maxRowChars: 4_096 });
+    await expect(
+      (async () => {
+        for await (const value of bounded.rows("W")) void value;
+      })(),
+    ).rejects.toMatchObject({ code: "XLSX_LIMIT_EXCEEDED" });
+  });
+
+  it("reads blank shared-string cells as null and keeps non-finite numbers as text", async () => {
+    const path = await writeFixtureXlsx(join(root, "blank-shared.xlsx"), {
+      sheets: [
+        {
+          name: "S",
+          rows:
+            `<row r="1"><c r="A1" t="s"><v></v></c><c r="B1" t="s"><v> </v></c>` +
+            `<c r="C1" t="s"><v>0</v></c><c r="D1"><v>Infinity</v></c><c r="E1"><v>1e3</v></c></row>`,
+        },
+      ],
+      sharedStrings: [`<si><t>first</t></si>`],
+    });
+    expect(values(await readAll(path, "S"))).toEqual([[null, null, "first", "Infinity", 1000]]);
+  });
+
   it("detects entries whose inflated size disagrees with the ZIP directory", async () => {
     const path = join(root, "lying.xlsx");
     const entries = xlsxEntries({ sheets: [{ name: "L", rows: row(1, ["y".repeat(10_000)]) }] });
@@ -439,14 +468,14 @@ describe("bounded XLSX reader", () => {
     await expect(readAll(methodPath, "X")).rejects.toMatchObject({ code: "INVALID_XLSX_DATA" });
   });
 
-  it("depends on unzipit 1.4.3 internals (_rawEntry); revisit xlsx-zip.ts before bumping", async () => {
+  it("depends on unzipit 2.1.1 internals (_rawEntry); revisit xlsx-zip.ts before bumping", async () => {
     const version = (
       createRequire(import.meta.url)("unzipit/package.json") as { readonly version: string }
     ).version;
     expect(
       version,
       "xlsx-zip.ts reads unzipit's private ZipEntry._rawEntry; re-verify its shape before changing the pin",
-    ).toBe("1.4.3");
+    ).toBe("2.1.1");
     const zip = zipEntries(xlsxEntries({ sheets: [{ name: "X", rows: rows([[1]]) }] }));
     const { entries } = await unzipRaw(zip);
     const raw = (entries[0] as unknown as { readonly _rawEntry: Record<string, unknown> })

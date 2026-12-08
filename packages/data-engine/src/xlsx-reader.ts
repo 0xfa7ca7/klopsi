@@ -24,6 +24,8 @@ export interface XlsxReadLimits {
   readonly maxWorksheetBytes: number;
   /** Maximum characters in one cell value, formula, or shared string. */
   readonly maxCellChars: number;
+  /** Maximum characters of cell values and formulas retained for one worksheet row. */
+  readonly maxRowChars: number;
   /** Maximum XML element nesting depth. */
   readonly maxDepth: number;
 }
@@ -34,6 +36,7 @@ export const DEFAULT_XLSX_READ_LIMITS: XlsxReadLimits = {
   maxSharedStringsBytes: 16 * 1024 * 1024,
   maxWorksheetBytes: 2 * 1024 * 1024 * 1024,
   maxCellChars: 1024 * 1024,
+  maxRowChars: 64 * 1024 * 1024,
   maxDepth: 64,
 };
 
@@ -448,6 +451,7 @@ class WorkbookReader implements XlsxWorkbook {
     ]);
     const date1904 = this.date1904;
     const maxChars = this.limits.maxCellChars;
+    const maxRowChars = this.limits.maxRowChars;
     yield* parsePart<XlsxRow>(
       this.chunks(entry, this.limits.maxWorksheetBytes),
       this.limits,
@@ -456,6 +460,10 @@ class WorkbookReader implements XlsxWorkbook {
         let row: { number: number; cells: (XlsxCell | undefined)[] } | undefined;
         let previousRow = 0;
         let previousColumn = 0;
+        // Rows are buffered whole before they are emitted, so the text a single
+        // row may retain needs its own bound; the per-cell bound alone would
+        // allow thousands of maximum-length cells in one row.
+        let rowChars = 0;
         let cell:
           | {
               column: number;
@@ -475,7 +483,7 @@ class WorkbookReader implements XlsxWorkbook {
           const raw = current.value;
           switch (current.type) {
             case "s": {
-              if (raw === undefined) return null;
+              if (raw === undefined || raw.trim() === "") return null;
               const index = Number(raw.trim());
               const text = Number.isInteger(index) ? sharedStrings[index] : undefined;
               if (text === undefined)
@@ -505,7 +513,7 @@ class WorkbookReader implements XlsxWorkbook {
             default: {
               if (raw === undefined || raw.trim() === "") return null;
               const number = Number(raw);
-              if (Number.isNaN(number)) return raw;
+              if (!Number.isFinite(number)) return raw;
               return temporalValue(number, dateStyles[current.style], date1904);
             }
           }
@@ -524,6 +532,7 @@ class WorkbookReader implements XlsxWorkbook {
                   limit: XLSX_MAX_ROWS,
                 });
               row = { number, cells: [] };
+              rowChars = 0;
               previousRow = number;
               previousColumn = 0;
             } else if (name === "c" && row !== undefined) {
@@ -576,6 +585,12 @@ class WorkbookReader implements XlsxWorkbook {
             const key = capture;
             const next = (cell[key] ?? "") + text;
             if (next.length > maxChars) throw cellTooLarge(maxChars);
+            rowChars += text.length;
+            if (rowChars > maxRowChars)
+              throw xlsxLimit("An XLSX worksheet row exceeds the bounded text length.", {
+                row: row?.number,
+                limit: maxRowChars,
+              });
             cell[key] = next;
           },
         };
