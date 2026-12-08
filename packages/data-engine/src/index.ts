@@ -27,6 +27,14 @@ export type {
 export { DataEngine, inferredType } from "./inspect.js";
 export { QueryPolicy } from "./query-policy.js";
 export { DuckDbQueryRunner } from "./query.js";
+export { buildProfileBatches, profileStagedDatabase, PROFILE_SCHEMA_SQL } from "./profile.js";
+export type {
+  ColumnProfile,
+  ProfileBatch,
+  ProfileColumn,
+  ProfileExecutionOptions,
+  ProfileResult,
+} from "./profile.js";
 export {
   MAX_QUERY_PARAMETERS,
   MAX_QUERY_PARAMETER_VALUE_BYTES,
