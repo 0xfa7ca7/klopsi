@@ -2,8 +2,16 @@ import { closeSync, openSync, writeSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import type { DuckDBInstance, DuckDBTypeId, DuckDBConnection } from "@duckdb/node-api";
 import { EXIT_CODES, KlopsiError } from "@klopsi/domain";
+import {
+  assertDecodable,
+  resolveDelimitedText,
+  transcodeToUtf8,
+  type DelimitedTextInterpretation,
+  type DelimitedTextOptions,
+} from "./delimited-text.js";
 import { detectFormat } from "./detect.js";
 import { sqlString } from "./sql-path.js";
+import type { DelimitedDialect } from "./text-decoding.js";
 import type { DataInput, FormatDetection, SupportedInputFormat, ValidationIssue } from "./types.js";
 import { scanXlsx } from "./xlsx.js";
 import { writeXmlRowsAsNdjson } from "./xml.js";
@@ -20,6 +28,12 @@ export interface TabularStage {
   readonly sourceFormat: SupportedInputFormat;
   readonly inputPath: string;
   readonly warnings: readonly ValidationIssue[];
+  /**
+   * How delimited input was read; absent for other formats. Callers report it
+   * (see `delimitedTextWarnings`); it is deliberately not part of `warnings`,
+   * which mark stages whose content is not safely cacheable.
+   */
+  readonly text?: DelimitedTextInterpretation;
   close(): Promise<void>;
 }
 
@@ -30,19 +44,15 @@ function supported(format: string): format is SupportedInputFormat {
 function sourceExpression(
   format: Exclude<SupportedInputFormat, "xlsx" | "xml" | "pcaxis">,
   path: string,
-  detection: FormatDetection,
+  delimiter: DelimitedDialect,
 ): string {
   const input = sqlString(path);
   switch (format) {
     case "csv":
-    case "tsv": {
-      const delimiter = detection.delimiter ?? (format === "csv" ? "," : "\t");
-      const encoding =
-        detection.encoding === "utf-16le" || detection.encoding === "utf-16be"
-          ? ", encoding = 'utf-16'"
-          : "";
-      return `read_csv(${input}, auto_detect = true, header = true, delim = ${sqlString(delimiter)}, sample_size = -1, strict_mode = true, nullstr = '', allow_quoted_nulls = false${encoding})`;
-    }
+    case "tsv":
+      // The staged file is always UTF-8: other encodings are transcoded in
+      // Node first, so DuckDB never needs an encoding extension.
+      return `read_csv(${input}, auto_detect = true, header = true, delim = ${sqlString(delimiter)}, sample_size = -1, strict_mode = true, nullstr = '', allow_quoted_nulls = false)`;
     case "json":
       return `read_json_auto(${input}, format = 'auto', union_by_name = true, sample_size = -1)`;
     case "ndjson":
@@ -50,6 +60,40 @@ function sourceExpression(
     case "parquet":
       return `read_parquet(${input})`;
   }
+}
+
+/**
+ * DuckDB reports unreadable input as a plain Error. Surface it as a typed
+ * integrity failure that names the dialect KLOPSI used, never as an internal
+ * error: the input is at fault, not the program.
+ */
+function importFailure(
+  detection: FormatDetection,
+  text: DelimitedTextInterpretation | undefined,
+  cause: unknown,
+): KlopsiError {
+  const raw = cause instanceof Error ? cause.message : String(cause);
+  const detail = (raw.split("\n").find((line) => line.trim().length > 0) ?? raw)
+    .replaceAll(detection.path, "<input>")
+    .slice(0, 300);
+  return new KlopsiError({
+    code: "INVALID_TABULAR_DATA",
+    message:
+      text === undefined
+        ? `The ${detection.format.toUpperCase()} input cannot be parsed into a table.`
+        : `The delimited input cannot be parsed into a table with delimiter ${JSON.stringify(text.delimiter)} and encoding ${text.encoding}.`,
+    exitCode: EXIT_CODES.INTEGRITY_FAILURE,
+    suggestion:
+      text === undefined
+        ? "Run `klopsi validate` on the input and repair the reported issues."
+        : "Run `klopsi validate` on the input. If the detected dialect is wrong, override it with --delimiter or --encoding.",
+    context: {
+      format: detection.format,
+      ...(text === undefined ? {} : { delimiter: text.delimiter, encoding: text.encoding }),
+      detail,
+    },
+    cause,
+  });
 }
 
 async function xlsxAsNdjson(
@@ -110,6 +154,10 @@ export async function stageTabularInput(options: {
   readonly preserveDatabaseOnClose?: boolean;
   readonly xmlLimits?: import("./xml.js").XmlLimits;
   readonly pcAxisLimits?: PcAxisLimits;
+  /** Explicit encoding/delimiter overrides for delimited input. */
+  readonly textOptions?: DelimitedTextOptions;
+  /** An interpretation already resolved by the caller; skips re-detection. */
+  readonly text?: DelimitedTextInterpretation;
   readonly signal?: AbortSignal;
 }): Promise<TabularStage> {
   options.signal?.throwIfAborted();
@@ -161,6 +209,23 @@ export async function stageTabularInput(options: {
     warnings = normalized.warnings;
     stagedSource = options.xlsxRowsPath;
     stagedFormat = "ndjson";
+  }
+  let text: DelimitedTextInterpretation | undefined;
+  if (detection.format === "csv" || detection.format === "tsv") {
+    text =
+      options.text ?? (await resolveDelimitedText(detection, options.textOptions, options.signal));
+    if (text.encoding !== "utf-8") {
+      try {
+        await transcodeToUtf8(detection.path, options.xlsxRowsPath, text.encoding, options.signal);
+      } catch (error) {
+        await rm(options.xlsxRowsPath, { force: true });
+        throw error;
+      }
+      stagedSource = options.xlsxRowsPath;
+    } else if (text.encodingSource !== "content") {
+      // UTF-8 claimed by a byte-order mark or an override has not been checked.
+      await assertDecodable(detection.path, text.encoding, options.signal);
+    }
   }
 
   let instance: DuckDBInstance | undefined;
@@ -215,9 +280,14 @@ export async function stageTabularInput(options: {
     options.signal?.throwIfAborted();
     // This is a KLOPSI-owned statement. Only the path literal is variable and is
     // quoted by sqlString; no user SQL reaches the staging connection.
-    await connection.run(
-      `CREATE TABLE data AS SELECT * FROM ${sourceExpression(stagedFormat, stagedSource, detection)}`,
-    );
+    try {
+      await connection.run(
+        `CREATE TABLE data AS SELECT * FROM ${sourceExpression(stagedFormat, stagedSource, text?.delimiter ?? ",")}`,
+      );
+    } catch (error) {
+      if (options.signal?.aborted === true || error instanceof KlopsiError) throw error;
+      throw importFailure(detection, text, error);
+    }
     const result = await connection.runAndReadAll("SELECT * FROM data LIMIT 0");
     const columns = Array.from({ length: result.columnCount }, (_, index) => ({
       name: result.columnName(index),
@@ -235,6 +305,7 @@ export async function stageTabularInput(options: {
       sourceFormat: detection.format,
       inputPath: detection.path,
       warnings,
+      ...(text === undefined ? {} : { text }),
       async close() {
         await cleanup(options.preserveDatabaseOnClose ?? false);
       },

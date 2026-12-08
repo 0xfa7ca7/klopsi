@@ -43,6 +43,26 @@ const leaf = (
   options: readonly CommandOptionManifest[] = [],
 ): CommandManifestEntry => ({ path, description, arguments: commandArguments, options });
 
+/** Closed allowlists; keep in sync with the data engine's text decoding. */
+export const TEXT_ENCODING_CHOICES = [
+  "utf-8",
+  "utf-16le",
+  "utf-16be",
+  "windows-1250",
+  "iso-8859-2",
+  "windows-1252",
+] as const;
+export const DELIMITER_CHOICES = ["comma", "semicolon", "tab", "pipe"] as const;
+
+const TEXT_OPTIONS = [
+  option("--delimiter <name>", "CSV/TSV field delimiter (default: detected)", {
+    choices: DELIMITER_CHOICES,
+  }),
+  option("--encoding <name>", "CSV/TSV text encoding (default: detected)", {
+    choices: TEXT_ENCODING_CHOICES,
+  }),
+] as const;
+
 const NETWORK_OPTIONS = [
   option("--allow-insecure-http", "allow HTTP for this invocation"),
   option("--allow-private-network", "allow private network addresses for this invocation"),
@@ -131,6 +151,7 @@ export const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
       option("--sheet <name>", "XLSX sheet name"),
       option("--entry <path>", "ZIP data entry path"),
       option("--record-path <path>", "XML record element path"),
+      ...TEXT_OPTIONS,
       ...NETWORK_OPTIONS,
     ],
   ),
@@ -146,6 +167,7 @@ export const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
       option("--sheet <name>", "XLSX sheet name"),
       option("--entry <path>", "ZIP data entry path"),
       option("--record-path <path>", "XML record element path"),
+      ...TEXT_OPTIONS,
       ...NETWORK_OPTIONS,
     ],
   ),
@@ -205,6 +227,7 @@ export const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
       option("--sheet <name>", "XLSX sheet name"),
       option("--entry <path>", "ZIP data entry path"),
       option("--record-path <path>", "XML record element path"),
+      ...TEXT_OPTIONS,
       ...NETWORK_OPTIONS,
     ],
   ),
@@ -221,6 +244,7 @@ export const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
       option("--sheet <name>", "XLSX sheet name"),
       option("--entry <path>", "ZIP data entry path"),
       option("--record-path <path>", "XML record element path"),
+      ...TEXT_OPTIONS,
       option("--force", "replace an existing regular destination"),
       option("--spreadsheet-safe", "prefix formula-like string values"),
       ...NETWORK_OPTIONS,
@@ -251,6 +275,7 @@ export const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
       option("--sheet <name>", "XLSX sheet name"),
       option("--entry <path>", "ZIP data entry path"),
       option("--record-path <path>", "XML record element path"),
+      ...TEXT_OPTIONS,
       option("--output <path>", "export bounded results (.csv, .tsv, .json, .ndjson)"),
       option("--force", "replace an existing output"),
       ...NETWORK_OPTIONS,
@@ -265,6 +290,7 @@ export const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
       option("--sheet <name>", "XLSX sheet name"),
       option("--entry <path>", "ZIP data entry path"),
       option("--record-path <path>", "XML record element path"),
+      ...TEXT_OPTIONS,
       ...NETWORK_OPTIONS,
     ],
   ),
@@ -276,6 +302,7 @@ export const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
       option("--sheet <name>", "XLSX sheet name"),
       option("--entry <path>", "ZIP data entry path"),
       option("--record-path <path>", "XML record element path"),
+      ...TEXT_OPTIONS,
       option("--install", "install the optional DuckDB CLI when unavailable"),
       ...NETWORK_OPTIONS,
     ],

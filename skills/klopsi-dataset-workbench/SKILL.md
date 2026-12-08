@@ -74,6 +74,8 @@ klopsi duckdb open <input> [options]
 | `--sheet <name>` | no | name | — | XLSX sheet name |
 | `--entry <path>` | no | path | — | ZIP data entry path |
 | `--record-path <path>` | no | path | — | XML record element path |
+| `--delimiter <name>` | no | `comma`, `semicolon`, `tab`, `pipe` | — | CSV/TSV field delimiter (default: detected) |
+| `--encoding <name>` | no | `utf-8`, `utf-16le`, `utf-16be`, `windows-1250`, `iso-8859-2`, `windows-1252` | — | CSV/TSV text encoding (default: detected) |
 | `--install` | no | — | — | install the optional DuckDB CLI when unavailable |
 | `--allow-insecure-http` | no | — | — | allow HTTP for this invocation |
 | `--allow-private-network` | no | — | — | allow private network addresses for this invocation |

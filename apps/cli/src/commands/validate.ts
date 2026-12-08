@@ -3,6 +3,7 @@ import { EXIT_CODES, KlopsiError, parseCanonicalReference } from "@klopsi/domain
 import type { Command } from "commander";
 import type { CliContext } from "../context.js";
 import { manifestCommand } from "../command-manifest.js";
+import { textOptions, type TextCliOptions } from "../text-options.js";
 
 export function registerValidateCommand(
   program: Command,
@@ -19,7 +20,7 @@ export function registerValidateCommand(
         readonly recordPath?: string;
         readonly allowInsecureHttp?: boolean;
         readonly allowPrivateNetwork?: boolean;
-      },
+      } & TextCliOptions,
     ) => {
       const validation = options.metadata
         ? await validateMetadata(input, client)
@@ -27,6 +28,7 @@ export function registerValidateCommand(
             ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
             ...(options.entry === undefined ? {} : { entry: options.entry }),
             ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+            ...textOptions(options),
             allowInsecureHttp: options.allowInsecureHttp ?? false,
             allowPrivateNetwork: options.allowPrivateNetwork ?? false,
           });

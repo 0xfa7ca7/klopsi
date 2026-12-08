@@ -2,6 +2,7 @@ import type { KlopsiClient } from "@klopsi/core";
 import type { Command } from "commander";
 import type { CliContext } from "../context.js";
 import { manifestCommand } from "../command-manifest.js";
+import { textOptions, type TextCliOptions } from "../text-options.js";
 
 export function registerResourcePreviewCommand(
   program: Command,
@@ -18,13 +19,14 @@ export function registerResourcePreviewCommand(
         readonly recordPath?: string;
         readonly allowInsecureHttp?: boolean;
         readonly allowPrivateNetwork?: boolean;
-      },
+      } & TextCliOptions,
     ) => {
       const preview = await client.data.preview(input, {
         limit: options.limit ?? context.configuration?.preview.rowLimit ?? 20,
         ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
         ...(options.entry === undefined ? {} : { entry: options.entry }),
         ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+        ...textOptions(options),
         allowInsecureHttp: options.allowInsecureHttp ?? false,
         allowPrivateNetwork: options.allowPrivateNetwork ?? false,
       });
@@ -34,6 +36,7 @@ export function registerResourcePreviewCommand(
         returnedCount: preview.returnedCount,
         truncated: preview.truncated,
         ...(preview.sheet === undefined ? {} : { sheet: preview.sheet }),
+        ...(preview.text === undefined ? {} : { text: preview.text }),
         ...(preview.warnings.length === 0 ? {} : { warnings: preview.warnings }),
       });
     },

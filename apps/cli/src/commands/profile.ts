@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import type { KlopsiClient } from "@klopsi/core";
 import type { CliContext } from "../context.js";
 import { manifestCommand } from "../command-manifest.js";
+import { textOptions, type TextCliOptions } from "../text-options.js";
 
 export function registerProfileCommand(
   program: Command,
@@ -18,7 +19,7 @@ export function registerProfileCommand(
         readonly recordPath?: string;
         readonly allowInsecureHttp?: boolean;
         readonly allowPrivateNetwork?: boolean;
-      },
+      } & TextCliOptions,
     ) => {
       const global = program.opts() as {
         queryTimeoutMs?: number;
@@ -42,6 +43,7 @@ export function registerProfileCommand(
           ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
           ...(options.entry === undefined ? {} : { entry: options.entry }),
           ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+          ...textOptions(options),
           allowInsecureHttp: options.allowInsecureHttp ?? false,
           allowPrivateNetwork: options.allowPrivateNetwork ?? false,
           signal: controller.signal,
@@ -59,6 +61,7 @@ export function registerProfileCommand(
           rowCount: result.rowCount,
           durationMs: result.durationMs,
           cache: result.cache,
+          ...(result.text === undefined ? {} : { text: result.text }),
           ...(result.warnings.length === 0 ? {} : { warnings: result.warnings }),
         });
       } finally {

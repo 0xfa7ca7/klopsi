@@ -24,6 +24,8 @@ export type {
 export type {
   ColumnProfile,
   DataPreview,
+  DelimitedTextInterpretation,
+  DelimitedTextOptions,
   QueryParameter,
   QueryParameterType,
   SupportedInputFormat,

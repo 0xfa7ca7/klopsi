@@ -5,11 +5,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   DEFAULT_PCAXIS_LIMITS,
+  delimitedTextWarnings,
+  delimiterName,
   detectFormat,
   profileStagedDatabase,
+  resolveDelimitedText,
   stageTabularInput,
   verifyStagedDatabase,
   type DataInput,
+  type DelimitedTextInterpretation,
+  type DelimitedTextOptions,
   type DuckDbQueryRunner,
   type PreparedQueryExecutionOptions,
   type PcAxisLimits,
@@ -48,14 +53,14 @@ type DerivedCache = Pick<
 export type QueryDatabaseExecutionOptions = Omit<
   PreparedQueryExecutionOptions,
   "databasePath" | "invocationDirectory"
-> & { readonly sheet?: string; readonly recordPath?: string };
+> & { readonly sheet?: string; readonly recordPath?: string } & DelimitedTextOptions;
 export type QueryDatabaseProfileOptions = Omit<
   ProfileExecutionOptions,
   "databasePath" | "invocationDirectory"
-> & { readonly sheet?: string; readonly recordPath?: string };
+> & { readonly sheet?: string; readonly recordPath?: string } & DelimitedTextOptions;
 export type QueryDatabasePreparationOptions = Pick<
   QueryDatabaseExecutionOptions,
-  "sheet" | "recordPath" | "signal"
+  "sheet" | "recordPath" | "signal" | "encoding" | "delimiter"
 >;
 
 export interface QueryDatabaseCacheOptions {
@@ -72,16 +77,20 @@ export interface QueryDatabaseCacheOptions {
 export interface QueryDatabaseResult extends QueryResult {
   readonly cache: QueryCacheMetadata;
   readonly warnings: readonly QueryDatabaseWarning[];
+  readonly text?: DelimitedTextInterpretation;
 }
 
 export interface QueryDatabaseProfileResult extends ProfileResult {
   readonly cache: QueryCacheMetadata;
   readonly warnings: readonly QueryDatabaseWarning[];
+  readonly text?: DelimitedTextInterpretation;
 }
 
 export interface QueryDatabaseMetadata {
   readonly cache: QueryCacheMetadata;
   readonly warnings: readonly QueryDatabaseWarning[];
+  /** How delimited (CSV/TSV) input was read; absent for other formats. */
+  readonly text?: DelimitedTextInterpretation;
 }
 
 export interface QueryDatabaseLeaseResult<T> extends QueryDatabaseMetadata {
@@ -113,6 +122,15 @@ function pcAxisStageVersion(limits: PcAxisLimits | undefined): string {
   return `${QUERY_STAGE_VERSION}:pcaxis:${digest}`;
 }
 
+/**
+ * A staged CSV/TSV table depends on the encoding and delimiter it was read
+ * with, so both are part of the cache identity: the same bytes interpreted
+ * differently never share a stage.
+ */
+function textStageVersion(text: DelimitedTextInterpretation): string {
+  return `${QUERY_STAGE_VERSION}:text:${text.encoding}:${delimiterName(text.delimiter)}`;
+}
+
 function cleanupFailure(failures: readonly unknown[], operationError: unknown): KlopsiError {
   return new KlopsiError({
     code: "QUERY_CLEANUP_FAILED",
@@ -142,6 +160,7 @@ export class QueryDatabaseCache {
     let operationError: unknown;
     const cacheWarnings: QueryCacheWarning[] = [];
     let stagingWarnings: readonly ValidationIssue[] = [];
+    let text: DelimitedTextInterpretation | undefined;
     const warn = () => {
       if (!cacheWarnings.some((warning) => warning.code === "QUERY_CACHE_BYPASS"))
         cacheWarnings.push({
@@ -162,6 +181,15 @@ export class QueryDatabaseCache {
           suggestion: "Use CSV, TSV, JSON, NDJSON, XLSX, Parquet, XML, or PC-Axis input.",
           context: { format: detection.format },
         });
+      if (detection.format === "csv" || detection.format === "tsv")
+        text = await resolveDelimitedText(
+          detection,
+          {
+            ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+            ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
+          },
+          options.signal,
+        );
       const build = async (): Promise<void> => {
         stage = await (this.options.stage ?? stageTabularInput)({
           input: source,
@@ -170,6 +198,7 @@ export class QueryDatabaseCache {
           xlsxRowsPath: join(directory as string, "xlsx.ndjson"),
           xlsxSharedStringsByteLimit: 64 * 1024 * 1024,
           preserveDatabaseOnClose: true,
+          ...(text === undefined ? {} : { text }),
           ...(options.signal === undefined ? {} : { signal: options.signal }),
           ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
           ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
@@ -203,7 +232,9 @@ export class QueryDatabaseCache {
           stagingVersion:
             detection.format === "pcaxis"
               ? pcAxisStageVersion(this.options.pcAxisLimits)
-              : QUERY_STAGE_VERSION,
+              : text === undefined
+                ? QUERY_STAGE_VERSION
+                : textStageVersion(text),
           duckdbVersion: QUERY_STAGE_DUCKDB_VERSION,
         };
         let lookupFailed = false;
@@ -281,10 +312,15 @@ export class QueryDatabaseCache {
         }
       }
 
-      const warnings: readonly QueryDatabaseWarning[] = [...cacheWarnings, ...stagingWarnings];
+      const warnings: readonly QueryDatabaseWarning[] = [
+        ...cacheWarnings,
+        ...delimitedTextWarnings(text),
+        ...stagingWarnings,
+      ];
       result = await operation(databasePath, {
         cache: { status, kind: "duckdb-stage" },
         warnings,
+        ...(text === undefined ? {} : { text }),
       });
       operationCompleted = true;
     } catch (error) {
@@ -326,7 +362,8 @@ export class QueryDatabaseCache {
     return {
       value: result as T,
       cache: { status, kind: "duckdb-stage" },
-      warnings: [...cacheWarnings, ...stagingWarnings],
+      warnings: [...cacheWarnings, ...delimitedTextWarnings(text), ...stagingWarnings],
+      ...(text === undefined ? {} : { text }),
     };
   }
 
@@ -351,7 +388,12 @@ export class QueryDatabaseCache {
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       }),
     );
-    return { ...leased.value, cache: leased.cache, warnings: leased.warnings };
+    return {
+      ...leased.value,
+      cache: leased.cache,
+      warnings: leased.warnings,
+      ...(leased.text === undefined ? {} : { text: leased.text }),
+    };
   }
 
   /** Profile every column of the staged `data` table with KLOPSI-owned SQL. */
@@ -370,6 +412,11 @@ export class QueryDatabaseCache {
         ...(options.now === undefined ? {} : { now: options.now }),
       }),
     );
-    return { ...leased.value, cache: leased.cache, warnings: leased.warnings };
+    return {
+      ...leased.value,
+      cache: leased.cache,
+      warnings: leased.warnings,
+      ...(leased.text === undefined ? {} : { text: leased.text }),
+    };
   }
 }
