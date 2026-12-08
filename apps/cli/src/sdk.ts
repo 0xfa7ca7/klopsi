@@ -21,7 +21,13 @@ export type {
   PcAxisLimits,
   XmlLimits,
 } from "@klopsi/core";
-export type { ColumnProfile, DataPreview, SupportedInputFormat } from "@klopsi/data-engine";
+export type {
+  ColumnProfile,
+  DataPreview,
+  QueryParameter,
+  QueryParameterType,
+  SupportedInputFormat,
+} from "@klopsi/data-engine";
 export type {
   CanonicalReference,
   Configuration,
