@@ -213,11 +213,19 @@ export class DownloadService {
         cachedRecord === undefined || Object.keys(conditionalHeaders).length === 0
           ? undefined
           : // The GET below has its own retry budget; the revalidation probe does not stack one.
-            await this.downloader.probe({
-              ...commonRequest,
-              limits: { ...this.options.limits, retries: 0 },
-              headers: conditionalHeaders,
-            });
+            // A probe that fails at the network level therefore falls through to that GET
+            // instead of failing the download before any retry could run.
+            await this.downloader
+              .probe({
+                ...commonRequest,
+                limits: { ...this.options.limits, retries: 0 },
+                headers: conditionalHeaders,
+              })
+              .catch((error: unknown) => {
+                if (error instanceof KlopsiError && error.code === "DOWNLOAD_FAILED")
+                  return undefined;
+                throw error;
+              });
       if (
         conditional?.status === 304 &&
         this.options.cache !== undefined &&
