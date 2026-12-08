@@ -1,6 +1,6 @@
 # Releases
 
-Changesets define version/release notes. CI performs a frozen install, all quality and offline test gates, creates one canonical npm tarball, records its SHA-256, and installs those exact bytes on Linux x64 glibc, macOS arm64, and Windows x64. The current-Node lane is advisory.
+Changesets define version/release notes. CI performs a frozen install, all quality and offline test gates, creates one canonical npm tarball, records its SHA-256, and installs those exact bytes on Linux x64 glibc, macOS arm64, and Windows x64. The current-Node lane is advisory. Pull requests into `development` run only the quality gate; the tarball install matrix runs for pull requests into `main`, pushes to `main`, and tags.
 
 Release tags must equal `v<package version>` and use the protected `npm` environment. The release workflow downloads—not rebuilds—the tested artifact, verifies tag/version/digest and registry state, upgrades npm to at least 11.5.1, publishes with provenance, installs the published exact version, verifies npm provenance, and attaches the tarball/checksum to GitHub. `0.0.1` uses the one-time bootstrap token described below; every later version requires npm trusted publishing/OIDC and rejects a remaining token. Never publish from an untested local build.
 
