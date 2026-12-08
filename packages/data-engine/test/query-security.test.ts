@@ -560,4 +560,31 @@ describe("DuckDbQueryRunner named parameters", () => {
     expect(message).toContain("Could not convert string");
     expect(JSON.stringify(error)).not.toContain("secretval");
   });
+
+  it("keeps the sandbox when the statement itself evaluates a value with query()", async () => {
+    // DuckDB's query()/query_table() table functions parse their argument as SQL. That is the
+    // statement author's explicit choice, not interpolation, but the read-only sandbox must hold.
+    const runner = new DuckDbQueryRunner({ workerPath: worker });
+    const leak = join(directory, "query-function-leak.csv");
+    const sql = "SELECT * FROM query($q)";
+    const run = (value: string) =>
+      runner.execute({ input, sql, parameters: [{ name: "q", type: "varchar", value }] });
+    await expect(run("SELECT count(*)::INTEGER AS total FROM data")).resolves.toMatchObject({
+      rows: [{ total: 3 }],
+    });
+    for (const value of [
+      `COPY data TO '${leak}'`,
+      `SELECT 1; COPY data TO '${leak}'`,
+      "CREATE TABLE leaked AS SELECT 1",
+      "DROP TABLE data",
+      "PRAGMA database_list",
+      "SET lock_configuration = false",
+      `SELECT * FROM read_text('${input}')`,
+    ])
+      await expect(run(value)).rejects.toMatchObject({ exitCode: 7 });
+    await expect(access(leak)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(run("SELECT count(*)::INTEGER AS total FROM data")).resolves.toMatchObject({
+      rows: [{ total: 3 }],
+    });
+  });
 });
