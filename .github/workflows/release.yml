@@ -57,7 +57,7 @@ jobs:
           path: artifacts
           run-id: ${{ steps.ci.outputs.run-id }}
           github-token: ${{ github.token }}
-      - name: Verify canonical tag, embedded version, digest, and package absence
+      - name: Verify canonical tag, embedded version, digest, and registry state
         shell: bash
         run: |
           cd artifacts && sha256sum --check SHA256SUMS && cd ..
@@ -72,13 +72,22 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "TARBALL=$TARBALL" >> "$GITHUB_ENV"
           echo "EXPECTED_INTEGRITY=$EXPECTED_INTEGRITY" >> "$GITHUB_ENV"
-          if npm view "klopsi@$VERSION" version >/tmp/existing-package 2>/tmp/npm-view-error; then
-            echo "klopsi@$VERSION already exists" >&2
-            exit 1
+          # A rerun after npm accepted these exact bytes resumes verification instead of
+          # failing; any other existing version aborts because npm versions are immutable.
+          if PUBLISHED_INTEGRITY="$(npm view "klopsi@$VERSION" dist.integrity --prefer-online 2>/tmp/npm-view-error)"; then
+            if [ "$PUBLISHED_INTEGRITY" != "$EXPECTED_INTEGRITY" ]; then
+              echo "klopsi@$VERSION already exists with different bytes" >&2
+              exit 1
+            fi
+            echo "klopsi@$VERSION already has the canonical bytes; skipping publish"
+            echo "ALREADY_PUBLISHED=true" >> "$GITHUB_ENV"
+          else
+            grep -q E404 /tmp/npm-view-error
+            echo "ALREADY_PUBLISHED=false" >> "$GITHUB_ENV"
           fi
-          grep -q E404 /tmp/npm-view-error
       - run: npm install --global npm@^11.5.1
       - name: Verify bootstrap or trusted publishing authentication
+        if: env.ALREADY_PUBLISHED != 'true'
         env:
           BOOTSTRAP_NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -88,27 +97,31 @@ jobs:
             test -z "$BOOTSTRAP_NPM_TOKEN"
           fi
       - name: Publish tested tarball with bootstrap token or trusted publishing
+        if: env.ALREADY_PUBLISHED != 'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish "$TARBALL" --provenance --access public
       - name: Verify published bytes, install, and provenance
         shell: bash
         run: |
-          ACTUAL_INTEGRITY=""
-          for attempt in $(seq 1 12); do
-            ACTUAL_INTEGRITY="$(npm view "klopsi@$VERSION" dist.integrity 2>/dev/null || true)"
-            test "$ACTUAL_INTEGRITY" = "$EXPECTED_INTEGRITY" && break
-            sleep 10
-          done
-          test "$ACTUAL_INTEGRITY" = "$EXPECTED_INTEGRITY"
+          # Registry metadata and the tarball CDN can lag a publish by several minutes.
+          retry() {
+            for attempt in $(seq 1 60); do
+              "$@" && return 0
+              echo "Waiting for the registry (attempt $attempt/60)" >&2
+              sleep 10
+            done
+            return 1
+          }
+          integrity_matches() {
+            test "$(npm view "klopsi@$VERSION" dist.integrity --prefer-online 2>/dev/null)" = "$EXPECTED_INTEGRITY"
+          }
+          retry integrity_matches
           mkdir registry published
-          for attempt in $(seq 1 12); do
-            npm pack "klopsi@$VERSION" --pack-destination registry && break
-            sleep 10
-          done
+          retry npm pack "klopsi@$VERSION" --pack-destination registry --prefer-online
           test "$(sha256sum "$TARBALL" | cut -d' ' -f1)" = "$(sha256sum registry/*.tgz | cut -d' ' -f1)"
           cd published && npm init -y
-          npm install "klopsi@$VERSION"
+          retry npm install "klopsi@$VERSION" --prefer-online
           ./node_modules/.bin/klopsi --version
           npm audit signatures
       - uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
@@ -141,6 +154,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd artifacts && sha256sum --check SHA256SUMS && cd ..
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # A rerun accepts an existing release only when its assets are the canonical bytes.
+            mkdir existing
+            gh release download "$GITHUB_REF_NAME" --dir existing
+            cp artifacts/SHA256SUMS existing/expected.sha256
+            cd existing && sha256sum --check expected.sha256
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" artifacts/*.tgz artifacts/SHA256SUMS \
             --verify-tag \
             --target "$GITHUB_SHA" \

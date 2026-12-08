@@ -170,6 +170,18 @@ describe("clean CI and release contract", () => {
     expect(release).not.toContain("pnpm build");
   });
 
+  it("resumes a release rerun only when npm and GitHub already hold the canonical bytes", async () => {
+    const release = await text(".github/workflows/release.yml");
+    expect(release).toContain('if [ "$PUBLISHED_INTEGRITY" != "$EXPECTED_INTEGRITY" ]; then');
+    expect(release).toContain('echo "ALREADY_PUBLISHED=true" >> "$GITHUB_ENV"');
+    expect(release).toContain("grep -q E404 /tmp/npm-view-error");
+    expect(release.match(/if: env\.ALREADY_PUBLISHED != 'true'/gu)).toHaveLength(2);
+    expect(release).toContain("for attempt in $(seq 1 60); do");
+    expect(release).toContain("retry integrity_matches");
+    expect(release).toContain('gh release download "$GITHUB_REF_NAME" --dir existing');
+    expect(release).toContain("sha256sum --check expected.sha256");
+  });
+
   it("keeps Node 24-compatible third-party actions pinned exactly", async () => {
     const workflows = `${await text(".github/workflows/ci.yml")}\n${await text(".github/workflows/release.yml")}\n${await text(".github/workflows/catalogue-snapshot.yml")}`;
     for (const pin of [
