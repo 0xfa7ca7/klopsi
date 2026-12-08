@@ -216,7 +216,7 @@ export function startQueryWorker(): void {
         (result) => send({ type: "result", result }),
         (rawError: unknown) => {
           const error = rawError as WorkerError;
-          send({
+          return send({
             type: "error",
             error: {
               code: error.code ?? "QUERY_FAILED",
