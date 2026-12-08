@@ -6,7 +6,7 @@ Install the npm package or an exact release tarball with `npm install --global k
 
 ## Prerequisites and supported targets
 
-Use Node.js `>=24.0.0` and npm compatible with that Node release. Required release lanes install/query the exact same tarball on Linux x64 with glibc, macOS 14 arm64, and Windows x64. Linux musl, Windows arm64, macOS x64, and other combinations are unsupported until both an exact-install CI lane and official DuckDB Node Neo support exist. Catalogue-only use may still work elsewhere but is not a support claim.
+Use Node.js `>=24.0.0` and npm compatible with that Node release. Required release lanes install/query the exact same tarball on Linux x64 with glibc, macOS 15 arm64, and Windows x64. Linux musl, Windows arm64, macOS x64, and other combinations are unsupported until both an exact-install CI lane and official DuckDB Node Neo support exist. Catalogue-only use may still work elsewhere but is not a support claim.
 
 For a project-local installation run `npm install klopsi` and invoke `npx klopsi`; TypeScript/JavaScript consumers import `{ KlopsiClient, ProviderRegistry }` from `klopsi/sdk`. The SDK declarations intentionally require no private workspace, Zod, or DuckDB type package and compile when optional dependencies are omitted.
 

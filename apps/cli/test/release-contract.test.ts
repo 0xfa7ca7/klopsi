@@ -129,7 +129,7 @@ describe("clean CI and release contract", () => {
     expect(ci).toContain("platform: linux");
     expect(ci).toContain("arch: x64");
     expect(ci).toContain("libc: glibc");
-    expect(ci).toContain("os: macos-14");
+    expect(ci).toContain("os: macos-15");
     expect(ci).toContain("platform: darwin");
     expect(ci).toContain("arch: arm64");
     expect(ci).toContain("os: windows-latest");

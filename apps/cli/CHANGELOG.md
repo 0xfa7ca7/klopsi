@@ -1,5 +1,12 @@
 # klopsi
 
+## 0.0.3
+
+### Patch Changes
+
+- Update dependencies: DuckDB Node binding and the pinned DuckDB UI CLI to 2.0.1, the pinned Agent Skills installer to `skills@1.10.1` (adds detection for fx, Grok Build, Kimchi, MiniMax Code, Posit Assistant, and Sarvam Code, and the new Kilo and Reasonix home locations), plus commander, undici, unzipit, and string-width.
+- 29e7243: Update runtime dependencies (undici, zod, csv-parse, open, fflate, ipaddr.js, string-width) to patched releases.
+
 ## 0.0.2
 
 ### Patch Changes
