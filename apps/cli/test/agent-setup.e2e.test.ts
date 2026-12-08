@@ -90,7 +90,7 @@ describe("agent setup", () => {
 
     expect(JSON.parse(value.stdout.join(""))).toMatchObject({
       data: {
-        installer: "skills@1.5.19",
+        installer: "skills@1.10.1",
         scope: "global",
         selection: "detected",
         skills: expect.arrayContaining(["klopsi", "klopsi-analysis", "klopsi-shared"]),

@@ -74,7 +74,7 @@ describe("agent setup orchestration", () => {
         createTemporaryDirectory,
       }),
     ).resolves.toMatchObject({
-      installer: "skills@1.5.19",
+      installer: "skills@1.10.1",
       scope: "global",
       selection: "detected",
       dryRun: true,
@@ -133,7 +133,7 @@ describe("agent setup orchestration", () => {
         interactive: false,
       }),
     ).resolves.toMatchObject({
-      installer: "skills@1.5.19",
+      installer: "skills@1.10.1",
       scope: "global",
       selection: ["codex"],
       skills: expect.arrayContaining(["klopsi", "klopsi-shared"]),
