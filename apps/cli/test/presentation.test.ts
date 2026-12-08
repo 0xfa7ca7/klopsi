@@ -71,7 +71,7 @@ describe("agent setup presentation", () => {
   it("summarizes a successful installation with next steps", () => {
     const output = renderAgentSetupResult(
       {
-        installer: "skills@1.5.19",
+        installer: "skills@1.10.1",
         scope: "global",
         selection: "detected",
         skills,
@@ -88,7 +88,7 @@ describe("agent setup presentation", () => {
     expect(output).toContain("Skills installed");
     expect(output).toContain("11 KLOPSI skills");
     expect(output).toContain("Installer");
-    expect(output).toContain("skills@1.5.19");
+    expect(output).toContain("skills@1.10.1");
     expect(output).toContain("Scope");
     expect(output).toContain("Global");
     expect(output).toContain("Next steps");
@@ -99,7 +99,7 @@ describe("agent setup presentation", () => {
   it("makes a detected-selection dry run explicit and actionable", () => {
     const output = renderAgentSetupResult(
       {
-        installer: "skills@1.5.19",
+        installer: "skills@1.10.1",
         scope: "global",
         selection: "detected",
         skills,

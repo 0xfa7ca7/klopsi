@@ -302,7 +302,7 @@ describe("canonical npm tarball", () => {
       license: "MIT",
       engines: { node: ">=24.0.0" },
       repository: { type: "git" },
-      dependencies: { skills: "1.5.19" },
+      dependencies: { skills: "1.10.1" },
     });
     expect(JSON.stringify(metadata)).not.toContain("workspace:");
     expect(await tarText("dist/main.js")).toMatch(/^#!\/usr\/bin\/env node\n/u);
@@ -398,7 +398,7 @@ describe("canonical npm tarball", () => {
       cwd: root,
     });
     expect(JSON.parse(setup.stdout)).toMatchObject({
-      data: { installer: "skills@1.5.19", scope: "global", dryRun: true },
+      data: { installer: "skills@1.10.1", scope: "global", dryRun: true },
     });
     await expect(access(join(root, ".agents"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(access(join(root, "skills-lock.json"))).rejects.toMatchObject({ code: "ENOENT" });

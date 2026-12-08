@@ -5,7 +5,7 @@ import { EXIT_CODES, KlopsiError } from "@klopsi/domain";
 import { AGENT_SKILLS, generateAgentSkills } from "./agent-skills.js";
 import type { AgentHostRegistry } from "./agent-hosts.js";
 
-export const AGENT_INSTALLER_VERSION = "skills@1.5.19" as const;
+export const AGENT_INSTALLER_VERSION = "skills@1.10.1" as const;
 
 export interface AgentSetupRequest {
   readonly agents?: readonly string[];

@@ -21,15 +21,15 @@
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:pack"
   },
   "devDependencies": {
-    "@changesets/cli": "2.31.1",
+    "@changesets/cli": "3.1.0",
     "@eslint/js": "10.0.1",
-    "@types/node": "24.19.2",
-    "@vitest/coverage-v8": "4.1.12",
-    "eslint": "10.13.0",
-    "prettier": "3.9.10",
-    "tsup": "8.5.1",
+    "@types/node": "24.19.4",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.16.0",
+    "prettier": "3.10.2",
+    "tsup": "9.0.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.0",
-    "vitest": "4.1.12"
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
   }
 }

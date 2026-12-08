@@ -5,7 +5,7 @@ description: "Use when any KLOPSI CLI skill needs shared installation, output, o
 
 # KLOPSI shared execution contract
 
-Read this before using any KLOPSI domain skill. Generated for `klopsi` 0.0.2.
+Read this before using any KLOPSI domain skill. Generated for `klopsi` 0.0.3.
 
 ## Install and discover
 
