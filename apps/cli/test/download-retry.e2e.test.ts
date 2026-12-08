@@ -184,7 +184,7 @@ describe("transient download retries", () => {
       json: {
         error: {
           code: "DOWNLOAD_HTTP_ERROR",
-          message: "The download returned HTTP 503.",
+          message: expect.stringMatching(/ returned HTTP 503\.$/u) as unknown,
           context: { status: 503, attempts: 3 },
         },
       },

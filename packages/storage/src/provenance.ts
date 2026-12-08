@@ -4,21 +4,8 @@ import { lstat, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { EXIT_CODES, KlopsiError } from "@klopsi/domain";
 import { z } from "zod";
+import { redactUrl } from "./redact-url.js";
 
-const SECRET_PARAMETERS =
-  /^(?:access[_-]?token|api[_-]?key|authorization|credential|key|password|secret|sig|signature|token)$/iu;
-export function redactUrl(raw: string): string {
-  try {
-    const url = new URL(raw);
-    url.username = "";
-    url.password = "";
-    for (const key of [...url.searchParams.keys()])
-      if (SECRET_PARAMETERS.test(key)) url.searchParams.set(key, "REDACTED");
-    return url.toString();
-  } catch {
-    return "[REDACTED_INVALID_URL]";
-  }
-}
 const downloadProvenanceSchema = z.strictObject({
   schemaVersion: z.literal("1"),
   sourceUrl: z.string(),

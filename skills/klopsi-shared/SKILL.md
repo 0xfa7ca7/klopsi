@@ -83,6 +83,7 @@ Use the installed CLI as the source of truth when its help differs from generate
 - Preserve HTTPS, DNS, redirect, timeout, download-size, query, memory, thread, cell, and output bounds.
 - Use `--allow-insecure-http` or `--allow-private-network` only after the user explicitly accepts that invocation's risk.
 - Do not blindly retry invalid input, unsupported operations, validation failures, or integrity failures.
+- On `DOWNLOAD_HTTP_ERROR`, report `error.context.status` and the redacted `error.context.url` Klopsi requested. Treat 404 or 410 as a dead catalogue link or retired service and 401 or 403 as restricted access: do not retry, and point the user to the dataset page.
 
 ## Safety
 
