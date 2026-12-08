@@ -144,6 +144,7 @@ Run `klopsi --help` or read the [complete command reference](docs/commands.md) f
 | Inspect or preview a resource | `klopsi resource show <id>` / `klopsi resource preview <input>`  |
 | Download data                 | `klopsi download <ids...>`                                       |
 | Validate data or metadata     | `klopsi validate <input>`                                        |
+| Profile columns               | `klopsi profile <input>`                                         |
 | Query tabular data            | `klopsi query <input> --sql <statement> \| --sql-file <path\|->` |
 | Explore data in DuckDB UI     | `klopsi duckdb open <input>`                                     |
 | Convert formats               | `klopsi convert <input> --to <format> --output <path>`           |
@@ -157,7 +158,7 @@ Run `klopsi --help` or read the [complete command reference](docs/commands.md) f
 
 ## Working with data
 
-`klopsi` can inspect and validate resilient CSV/TSV-style data (UTF-8/UTF-16, comma/tab/semicolon/pipe), JSON, NDJSON, XLSX, Parquet, bounded XML records, dense PC-Axis, and one safely selected data entry inside a ZIP. Dense PC-Axis is input-only and becomes bounded long-form rows that preserve dimension labels, zero-padded codes, numeric values, and source data symbols. Use `--entry` for ambiguous archives and `--record-path` for ambiguous XML. Read-only WFS workflows expose layers, schemas, bounded previews, counts, and CSV exports without leaving KLOPSI.
+`klopsi` can inspect and validate resilient CSV/TSV-style data (UTF-8/UTF-16 and legacy Windows-1250 detected automatically, comma/tab/semicolon/pipe; override with `--encoding` or `--delimiter`), JSON, NDJSON, XLSX, Parquet, bounded XML records, dense PC-Axis, and one safely selected data entry inside a ZIP. Dense PC-Axis is input-only and becomes bounded long-form rows that preserve dimension labels, zero-padded codes, numeric values, and source data symbols. Use `--entry` for ambiguous archives and `--record-path` for ambiguous XML. Read-only WFS workflows expose layers, schemas, bounded previews, counts, and CSV exports without leaving KLOPSI.
 
 The first query or DuckDB UI session for a source imports it into a rebuildable DuckDB stage with one table named `data`; later operations over identical bytes and the same XLSX sheet reuse that stage. JSON metadata reports `cache.status` as `miss`, `hit`, or `bypass`. The derived cache defaults to a 10 GB budget and 30-day sliding lifetime, and its entries are visible through `klopsi cache info|list|verify|prune|clear`. Derived eviction never removes raw downloads or catalogue data merely to satisfy the DuckDB budget.
 

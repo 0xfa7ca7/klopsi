@@ -387,6 +387,10 @@ describe("query CLI SQL files and parameters", () => {
         details: {
           sql,
           parameters: [{ name: "city", type: "varchar", value: "Maribor" }],
+          sourceEncoding: "utf-8",
+          sourceEncodingSource: "content",
+          sourceDelimiter: ",",
+          sourceDelimiterSource: "content",
         },
       }),
     ]);

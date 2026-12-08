@@ -12,6 +12,7 @@ import { dirname, resolve } from "node:path";
 import { EXIT_CODES, KlopsiError, type Provenance } from "@klopsi/domain";
 import { exportStage } from "./export.js";
 import { sqlIdentifier, sqlString } from "./sql-path.js";
+import { delimitedTextWarnings } from "./delimited-text.js";
 import { isStringColumn, stageTabularInput, type TabularStage } from "./tabular-stage.js";
 import type {
   ConversionOptions,
@@ -473,6 +474,14 @@ export async function convertData(
       input: options.input,
       ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
       ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+      ...(options.encoding === undefined && options.delimiter === undefined
+        ? {}
+        : {
+            textOptions: {
+              ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+              ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
+            },
+          }),
       databasePath,
       xlsxRowsPath,
       xlsxSharedStringsByteLimit,
@@ -489,7 +498,7 @@ export async function convertData(
       });
     const riskCount = await spreadsheetRisks(stage);
     const spreadsheetSafe = options.spreadsheetSafe ?? false;
-    const warnings: ValidationIssue[] = [...stage.warnings];
+    const warnings: ValidationIssue[] = [...delimitedTextWarnings(stage.text), ...stage.warnings];
     if (riskCount > 0 && !spreadsheetSafe)
       warnings.push({
         code: "FORMULA_LIKE_VALUE",
@@ -525,6 +534,14 @@ export async function convertData(
             spreadsheetSafe,
             spreadsheetSafeChanges: spreadsheetSafe ? riskCount : 0,
             ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
+            ...(stage.text === undefined
+              ? {}
+              : {
+                  sourceEncoding: stage.text.encoding,
+                  sourceEncodingSource: stage.text.encodingSource,
+                  sourceDelimiter: stage.text.delimiter,
+                  sourceDelimiterSource: stage.text.delimiterSource,
+                }),
           },
         },
       ],

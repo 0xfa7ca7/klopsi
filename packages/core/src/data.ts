@@ -9,6 +9,7 @@ import {
   inspectArchive,
   type ConversionResult,
   type DataInput,
+  type DelimitedTextOptions,
   type PreviewOptions,
   type SupportedDataFormat,
   type ArchiveLimits,
@@ -23,7 +24,7 @@ import {
 import { LocalProvider } from "@klopsi/provider-local";
 import type { KlopsiClient } from "./client.js";
 
-export interface DataResolutionOptions {
+export interface DataResolutionOptions extends DelimitedTextOptions {
   readonly allowInsecureHttp?: boolean;
   readonly allowPrivateNetwork?: boolean;
   readonly entry?: string;
@@ -179,6 +180,8 @@ export class DataService {
         targetFormat: options.targetFormat,
         ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
         ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+        ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+        ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
         force: options.force ?? false,
         spreadsheetSafe: options.spreadsheetSafe ?? false,
       }),

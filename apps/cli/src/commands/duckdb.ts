@@ -2,6 +2,7 @@ import type { KlopsiClient } from "@klopsi/core";
 import { EXIT_CODES, KlopsiError } from "@klopsi/domain";
 import type { Command } from "commander";
 import { manifestCommand } from "../command-manifest.js";
+import { textOptions, type TextCliOptions } from "../text-options.js";
 import type { CliContext } from "../context.js";
 import {
   duckDbCliUnavailable,
@@ -9,7 +10,7 @@ import {
   type DuckDbUiRunner,
 } from "../duckdb-ui-runner.js";
 
-interface DuckDbOpenOptions {
+interface DuckDbOpenOptions extends TextCliOptions {
   readonly sheet?: string;
   readonly entry?: string;
   readonly recordPath?: string;
@@ -56,6 +57,7 @@ export function registerDuckDbCommand(
           ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
           ...(options.entry === undefined ? {} : { entry: options.entry }),
           ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+          ...textOptions(options),
           allowInsecureHttp: options.allowInsecureHttp ?? false,
           allowPrivateNetwork: options.allowPrivateNetwork ?? false,
         },
@@ -74,6 +76,7 @@ export function registerDuckDbCommand(
         installed: selected.installed,
         duckdb: { version: selected.info.version },
         cache: leased.cache,
+        ...(leased.text === undefined ? {} : { text: leased.text }),
       });
     },
   );

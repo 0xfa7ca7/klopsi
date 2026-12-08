@@ -6,6 +6,8 @@ Download and reuse offline: `klopsi download opsi:resource:ID --output ./downloa
 
 Inspect and validate: `klopsi resource preview ./downloads/data.csv --limit 10 --json`; `klopsi validate ./downloads/data.csv --json`.
 
+Legacy CSV: OPSI files in Windows-1250 with `;` delimiters work without flags; check `meta.text` and any `TEXT_ENCODING_ASSUMED` warning, and override only when the result looks wrong: `klopsi resource preview ./downloads/data.csv --encoding iso-8859-2 --delimiter semicolon --json`.
+
 Query and export: `klopsi query ./downloads/data.csv --sql "select * from data limit 10" --output result.json --json`.
 
 ## Parameterized SQL files

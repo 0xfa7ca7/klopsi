@@ -1,6 +1,10 @@
 import { extname, resolve } from "node:path";
 import { boundedFileSample, normalizeInput } from "./sample.js";
-import { decodeTextSample, sniffDelimitedDialect } from "./text-decoding.js";
+import {
+  decodeLegacyTextSample,
+  decodeTextSample,
+  sniffDelimitedDialect,
+} from "./text-decoding.js";
 import type { DelimitedDialect } from "./text-decoding.js";
 import type {
   DataInput,
@@ -176,7 +180,7 @@ export async function detectFormat(input: DataInput): Promise<FormatDetection> {
   const source = normalizeInput(input);
   const path = resolve(source.path);
   const extension = extname(path).toLowerCase();
-  const { head, tail } = await boundedFileSample(path);
+  const { head, tail, sizeBytes } = await boundedFileSample(path);
   const bySignature = signature(head, tail);
   if (bySignature !== undefined)
     return result(path, bySignature, "signature", source.mediaType, extension);
@@ -193,15 +197,22 @@ export async function detectFormat(input: DataInput): Promise<FormatDetection> {
   if (pcAxis !== undefined)
     return result(path, "pcaxis", "content", source.mediaType, extension, pcAxis);
 
-  const decoded = decodeTextSample(head);
-  const text = decoded?.text;
+  const truncated = sizeBytes > head.length;
+  const strict = decodeTextSample(head, { truncated });
+  // Text that is neither BOM-declared nor valid UTF-8 is sniffed as the legacy
+  // Windows-1250 code page, but only for delimiter detection: JSON and XML are
+  // never inferred from a guessed encoding.
+  const decoded = strict ?? decodeLegacyTextSample(head);
+  const text = strict?.text;
   const extensionFormat = EXTENSIONS[extension];
   const structuredFallback =
     extensionFormat === "json" || extensionFormat === "ndjson" ? extensionFormat : undefined;
   const structured = text === undefined ? undefined : structuredContent(text, structuredFallback);
   const structuredData = structured === "json" || structured === "ndjson" ? structured : undefined;
   const dialect =
-    structuredData === undefined && text !== undefined ? sniffDelimitedDialect(text) : undefined;
+    structuredData === undefined && decoded !== undefined
+      ? sniffDelimitedDialect(decoded.text, { truncated })
+      : undefined;
   const dialectFormat = dialect === undefined ? undefined : dialect === "\t" ? "tsv" : "csv";
   const byMediaType = mediaType === undefined ? undefined : MEDIA_TYPES[mediaType];
   if (byMediaType !== undefined) {

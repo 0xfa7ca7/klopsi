@@ -4,8 +4,10 @@ import { open, rm } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import {
   validateQueryParameters,
+  type ColumnProfile,
   type DataInput,
   type DataRow,
+  type DelimitedTextInterpretation,
   type QueryParameter,
   type QueryResult,
 } from "@klopsi/data-engine";
@@ -41,8 +43,30 @@ export interface QueryServiceResult extends QueryResult {
   readonly durationMs: number;
   readonly cache: QueryCacheMetadata;
   readonly warnings: readonly QueryDatabaseWarning[];
+  readonly text?: DelimitedTextInterpretation;
   readonly output?: string;
   readonly provenancePath?: string;
+}
+
+export interface ProfileServiceOptions extends DataResolutionOptions {
+  readonly timeoutMs?: number;
+  readonly memoryLimit?: string;
+  readonly threads?: number;
+  readonly sheet?: string;
+  readonly recordPath?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface ProfileServiceResult {
+  readonly columns: readonly ColumnProfile[];
+  readonly source: string;
+  readonly columnCount: number;
+  readonly rowCount: number;
+  readonly durationMs: number;
+  readonly cache: QueryCacheMetadata;
+  readonly warnings: readonly QueryDatabaseWarning[];
+  /** How a CSV/TSV input was decoded and split; absent for other formats. */
+  readonly text?: DelimitedTextInterpretation;
 }
 
 export interface QueryDatabaseServiceOptions extends DataResolutionOptions {
@@ -99,6 +123,7 @@ async function publishQueryOutput(
   columns: readonly string[],
   force: boolean,
   publicationOptions: PairPublicationOptions = {},
+  text?: DelimitedTextInterpretation,
 ) {
   const destination = resolve(output);
   const temp = `${destination}.tmp-${process.pid}-${randomUUID()}`;
@@ -123,7 +148,18 @@ async function publishQueryOutput(
           operation: "query",
           timestamp: new Date().toISOString(),
           inputSha256: sourceDigest.sha256,
-          details: { sql, ...(parameters.length === 0 ? {} : { parameters }) },
+          details: {
+            sql,
+            ...(parameters.length === 0 ? {} : { parameters }),
+            ...(text === undefined
+              ? {}
+              : {
+                  sourceEncoding: text.encoding,
+                  sourceEncodingSource: text.encodingSource,
+                  sourceDelimiter: text.delimiter,
+                  sourceDelimiterSource: text.delimiterSource,
+                }),
+          },
         },
       ],
     };
@@ -168,6 +204,8 @@ export class QueryService {
         {
           ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
           ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+          ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+          ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
           ...(options.signal === undefined ? {} : { signal: options.signal }),
         },
         operation,
@@ -192,6 +230,8 @@ export class QueryService {
         ...(options.threads === undefined ? {} : { threads: options.threads }),
         ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
         ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+        ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+        ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       });
       const sourceName = resolve(sourcePath(source));
@@ -207,6 +247,7 @@ export class QueryService {
               result.columns,
               options.force ?? false,
               this.publicationOptions,
+              result.text,
             );
       return {
         ...result,
@@ -214,6 +255,33 @@ export class QueryService {
         source: sourceName,
         durationMs: performance.now() - started,
         ...publication,
+      };
+    });
+  }
+
+  /** Return per-column statistics for any input accepted by {@link execute}. */
+  profile(input: string, options: ProfileServiceOptions): Promise<ProfileServiceResult> {
+    return this.data.withResolvedInput(input, options, async (source) => {
+      const started = performance.now();
+      const result = await this.databases.profile(source, {
+        ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+        ...(options.memoryLimit === undefined ? {} : { memoryLimit: options.memoryLimit }),
+        ...(options.threads === undefined ? {} : { threads: options.threads }),
+        ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
+        ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+        ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+        ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+      });
+      return {
+        columns: result.columns,
+        source: resolve(sourcePath(source)),
+        columnCount: result.columns.length,
+        rowCount: result.rowCount,
+        durationMs: performance.now() - started,
+        cache: result.cache,
+        warnings: result.warnings,
+        ...(result.text === undefined ? {} : { text: result.text }),
       };
     });
   }

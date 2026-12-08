@@ -1,6 +1,8 @@
 export { KlopsiClient, ProviderRegistry } from "@klopsi/core";
 export type {
   KlopsiClientOptions,
+  ProfileServiceOptions,
+  ProfileServiceResult,
   QueryCacheMetadata,
   QueryCacheStatus,
   QueryCacheWarning,
@@ -20,7 +22,10 @@ export type {
   XmlLimits,
 } from "@klopsi/core";
 export type {
+  ColumnProfile,
   DataPreview,
+  DelimitedTextInterpretation,
+  DelimitedTextOptions,
   QueryParameter,
   QueryParameterType,
   SupportedInputFormat,

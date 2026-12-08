@@ -8,7 +8,9 @@ export type SupportedInputFormat = SupportedDataFormat | "xml" | "pcaxis";
 export type DetectedInputFormat = SupportedInputFormat | "zip" | "unknown";
 export type DetectionConfidence =
   "signature" | "media-type" | "content" | "declared-format" | "extension" | "unknown";
-export type DetectedTextEncoding = import("./text-decoding.js").TextEncoding | "windows-1250";
+export type DetectedTextEncoding = import("./text-decoding.js").SupportedTextEncoding;
+export type DelimitedTextOptions = import("./delimited-text.js").DelimitedTextOptions;
+export type DelimitedTextInterpretation = import("./delimited-text.js").DelimitedTextInterpretation;
 
 export interface DataSource {
   readonly path: string;
@@ -31,7 +33,7 @@ export interface FormatDetection {
 
 export type DataRow = Readonly<Record<string, unknown>>;
 
-export interface PreviewOptions {
+export interface PreviewOptions extends DelimitedTextOptions {
   readonly limit?: number;
   readonly sheet?: string;
   readonly recordPath?: string;
@@ -48,6 +50,8 @@ export interface DataPreview {
   readonly warnings: readonly ValidationIssue[];
   readonly encoding?: DetectedTextEncoding;
   readonly delimiter?: import("./text-decoding.js").DelimitedDialect;
+  /** How delimited text was read and whether that was detected or overridden. */
+  readonly text?: DelimitedTextInterpretation;
 }
 
 export interface DataInspection extends FormatDetection {
@@ -69,6 +73,8 @@ export interface InferredSchema {
   readonly sampledRows: number;
   readonly format: SupportedInputFormat;
   readonly sheet?: string;
+  readonly text?: DelimitedTextInterpretation;
+  readonly warnings?: readonly ValidationIssue[];
 }
 
 export type ValidationSeverity = "error" | "warning" | "recommendation";
@@ -92,6 +98,7 @@ export interface DataValidationResult {
   readonly warnings: readonly ValidationIssue[];
   readonly recommendations: readonly ValidationIssue[];
   readonly schema?: InferredSchema;
+  readonly text?: DelimitedTextInterpretation;
 }
 
 export interface DataEngineOptions {
@@ -132,6 +139,8 @@ export interface ConversionOptions {
   readonly targetFormat: SupportedDataFormat;
   readonly sheet?: string;
   readonly recordPath?: string;
+  readonly encoding?: import("./text-decoding.js").SupportedTextEncoding;
+  readonly delimiter?: import("./text-decoding.js").DelimitedDialect;
   readonly force: boolean;
   readonly spreadsheetSafe?: boolean;
 }

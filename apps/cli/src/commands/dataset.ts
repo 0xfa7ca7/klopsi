@@ -5,6 +5,7 @@ import type { Command } from "commander";
 import type { CliContext } from "../context.js";
 import { registerDatasetOpenCommand } from "./open.js";
 import { manifestCommand } from "../command-manifest.js";
+import { textOptions, type TextCliOptions } from "../text-options.js";
 
 const DATASET_LIST_FIELDS = ["id", "title", "name"] as const;
 
@@ -148,7 +149,7 @@ export function registerDatasetCommand(
         readonly recordPath?: string;
         readonly allowInsecureHttp?: boolean;
         readonly allowPrivateNetwork?: boolean;
-      },
+      } & TextCliOptions,
     ) => {
       const value = await client.datasets.get(datasetId(id));
       const tabular = value.resources.filter(
@@ -211,6 +212,7 @@ export function registerDatasetCommand(
           ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
           ...(options.entry === undefined ? {} : { entry: options.entry }),
           ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+          ...textOptions(options),
           allowInsecureHttp: options.allowInsecureHttp ?? false,
           allowPrivateNetwork: options.allowPrivateNetwork ?? false,
         }),

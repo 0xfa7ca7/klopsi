@@ -234,8 +234,21 @@ export type ParsedCanonicalReference =
 
 type SupportedDataFormat = DataFormat;
 export type SupportedInputFormat = SupportedDataFormat | "xml" | "pcaxis";
-export type DetectedTextEncoding = "utf-8" | "utf-16le" | "utf-16be" | "windows-1250";
+export type DetectedTextEncoding =
+  "utf-8" | "utf-16le" | "utf-16be" | "windows-1250" | "iso-8859-2" | "windows-1252";
 type DelimitedDialect = "," | "\t" | ";" | "|";
+/** Explicit overrides for how CSV/TSV input is read; detection applies when omitted. */
+export interface DelimitedTextOptions {
+  readonly encoding?: DetectedTextEncoding;
+  readonly delimiter?: DelimitedDialect;
+}
+/** How CSV/TSV input was read and whether that was detected, assumed, or overridden. */
+export interface DelimitedTextInterpretation {
+  readonly encoding: DetectedTextEncoding;
+  readonly encodingSource: "bom" | "content" | "fallback" | "override";
+  readonly delimiter: DelimitedDialect;
+  readonly delimiterSource: "content" | "default" | "override";
+}
 export interface ArchiveLimits {
   readonly maxEntries: number;
   readonly maxPathBytes: number;
@@ -277,7 +290,7 @@ interface DataSource {
   readonly sha256?: string;
 }
 type DataInput = string | DataSource;
-interface DataResolutionOptions {
+interface DataResolutionOptions extends DelimitedTextOptions {
   readonly allowInsecureHttp?: boolean;
   readonly allowPrivateNetwork?: boolean;
   readonly entry?: string;
@@ -320,6 +333,7 @@ export interface DataPreview {
   readonly warnings: readonly EngineValidationIssue[];
   readonly encoding?: DetectedTextEncoding;
   readonly delimiter?: DelimitedDialect;
+  readonly text?: DelimitedTextInterpretation;
 }
 type InferredFieldType = "boolean" | "integer" | "double" | "date" | "timestamp" | "string";
 interface InferredField {
@@ -333,6 +347,8 @@ interface InferredSchema {
   readonly sampledRows: number;
   readonly format: SupportedInputFormat;
   readonly sheet?: string;
+  readonly text?: DelimitedTextInterpretation;
+  readonly warnings?: readonly EngineValidationIssue[];
 }
 interface DataValidationResult {
   readonly valid: boolean;
@@ -342,6 +358,7 @@ interface DataValidationResult {
   readonly warnings: readonly EngineValidationIssue[];
   readonly recommendations: readonly EngineValidationIssue[];
   readonly schema?: InferredSchema;
+  readonly text?: DelimitedTextInterpretation;
 }
 interface DataConversionOptions extends DataResolutionOptions {
   readonly output: string;
@@ -627,6 +644,7 @@ interface QueryServiceResult {
   readonly durationMs: number;
   readonly cache: QueryCacheMetadata;
   readonly warnings: readonly QueryDatabaseWarning[];
+  readonly text?: DelimitedTextInterpretation;
   readonly output?: string;
   readonly provenancePath?: string;
 }
@@ -645,8 +663,42 @@ export interface DuckDbCachePolicy {
   readonly maxBytes: number;
   readonly ttlMs: number;
 }
+export interface ColumnProfile {
+  readonly column: string;
+  readonly type: string;
+  readonly count: number;
+  readonly nullCount: number;
+  readonly nullPercent: number | null;
+  readonly distinctApprox: number;
+  readonly min: string | null;
+  readonly minTruncated: boolean;
+  readonly max: string | null;
+  readonly maxTruncated: boolean;
+  readonly mean: number | null;
+  readonly stddev: number | null;
+}
+export interface ProfileServiceOptions extends DataResolutionOptions {
+  readonly timeoutMs?: number;
+  readonly memoryLimit?: string;
+  readonly threads?: number;
+  readonly sheet?: string;
+  readonly recordPath?: string;
+  readonly signal?: AbortSignal;
+}
+export interface ProfileServiceResult {
+  readonly columns: readonly ColumnProfile[];
+  readonly source: string;
+  readonly columnCount: number;
+  readonly rowCount: number;
+  readonly durationMs: number;
+  readonly cache: QueryCacheMetadata;
+  readonly warnings: readonly QueryDatabaseWarning[];
+  /** How a CSV/TSV input was decoded and split; absent for other formats. */
+  readonly text?: DelimitedTextInterpretation;
+}
 declare class QueryService {
   execute(input: string, options: QueryServiceOptions): Promise<QueryServiceResult>;
+  profile(input: string, options: ProfileServiceOptions): Promise<ProfileServiceResult>;
 }
 
 export type WfsVersion = "2.0.0" | "1.1.0" | "1.0.0";
