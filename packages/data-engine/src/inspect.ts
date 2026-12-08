@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { EXIT_CODES, KlopsiError } from "@klopsi/domain";
 import { readDelimited, recordsToRows } from "./csv.js";
+import { delimitedTextWarnings, resolveDelimitedText } from "./delimited-text.js";
 import { detectFormat } from "./detect.js";
 import { previewWithDuckDb } from "./duckdb-import.js";
 import { previewNativeJson, previewNdjson } from "./json.js";
@@ -124,13 +125,14 @@ export class DataEngine {
     if (detection.format === "csv" || detection.format === "tsv") {
       this.options.onAdapter?.(detection.format);
       let parsed;
-      const delimiter = detection.delimiter ?? (detection.format === "csv" ? "," : "\t");
-      const encoding = detection.encoding;
-      if (encoding === "windows-1250") unsupported(detection.format);
+      const text = await resolveDelimitedText(detection, {
+        ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+        ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
+      });
       try {
-        parsed = await readDelimited(detection.path, delimiter, {
+        parsed = await readDelimited(detection.path, text.delimiter, {
           limit,
-          ...(encoding === undefined ? {} : { encoding }),
+          encoding: text.encoding,
         });
       } catch (error) {
         if (error instanceof KlopsiError) throw error;
@@ -138,21 +140,23 @@ export class DataEngine {
           code: "INVALID_TABULAR_DATA",
           message: "The delimited file cannot be parsed.",
           exitCode: EXIT_CODES.INTEGRITY_FAILURE,
-          suggestion: "Repair quoting, escaping, and record boundaries.",
-          context: { path: detection.path },
+          suggestion:
+            "Repair quoting, escaping, and record boundaries, or override the detected dialect with --delimiter or --encoding.",
+          context: { path: detection.path, delimiter: text.delimiter, encoding: text.encoding },
           cause: error,
         });
       }
       const rows = recordsToRows(parsed.headers, parsed.records);
       return {
         format: detection.format,
-        ...(encoding === undefined ? {} : { encoding }),
-        delimiter,
+        encoding: text.encoding,
+        delimiter: text.delimiter,
+        text,
         columns: parsed.headers,
         rows,
         returnedCount: rows.length,
         truncated: parsed.truncated,
-        warnings: [],
+        warnings: delimitedTextWarnings(text),
       };
     }
     if (detection.format === "xlsx") {
@@ -234,6 +238,7 @@ export class DataEngine {
       sampledRows: preview.rows.length,
       format: preview.format,
       ...(preview.sheet === undefined ? {} : { sheet: preview.sheet }),
+      ...(preview.text === undefined ? {} : { text: preview.text, warnings: preview.warnings }),
     };
   }
 

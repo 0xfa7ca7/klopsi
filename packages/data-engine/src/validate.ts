@@ -1,12 +1,17 @@
 import { createReadStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "csv-parse";
 import { extname } from "node:path";
-import { EXIT_CODES, KlopsiError } from "@klopsi/domain";
+import { KlopsiError } from "@klopsi/domain";
+import {
+  decodedTextStream,
+  delimitedTextWarnings,
+  resolveDelimitedText,
+  type DelimitedTextInterpretation,
+} from "./delimited-text.js";
 import { detectFormat } from "./detect.js";
 import { scanWithDuckDb } from "./duckdb-import.js";
 import { inferredType, type DataEngine } from "./inspect.js";
@@ -19,7 +24,7 @@ import {
   writePcAxisRowsAsNdjson,
   type PcAxisLimits,
 } from "./pcaxis.js";
-import type { DelimitedDialect, TextEncoding } from "./text-decoding.js";
+import type { DelimitedDialect, SupportedTextEncoding } from "./text-decoding.js";
 import type {
   DataSource,
   DataValidationResult,
@@ -41,31 +46,21 @@ function issue(
 async function validateDelimitedStream(
   path: string,
   delimiter: DelimitedDialect,
-  encoding: TextEncoding,
+  encoding: SupportedTextEncoding,
   limits: ConstructorParameters<typeof StreamingDiagnostics>[0],
 ): Promise<readonly ValidationIssue[]> {
   const diagnostics = new StreamingDiagnostics(limits);
-  const source = createReadStream(path);
-  const decodedSource =
-    encoding === "utf-16be"
-      ? Readable.from(
-          (async function* () {
-            const decoder = new TextDecoder("utf-16be", { fatal: true });
-            for await (const chunk of source)
-              yield decoder.decode(Buffer.from(chunk as Uint8Array), { stream: true });
-            yield decoder.decode();
-          })(),
-        )
-      : source;
+  const source = decodedTextStream(path, encoding);
   const parser = parse({
     bom: true,
     delimiter,
     relax_column_count: true,
     skip_empty_lines: true,
     max_record_size: limits.maxRecordBytes,
-    encoding: encoding === "utf-16le" ? "utf16le" : "utf8",
+    encoding: "utf8",
   });
-  decodedSource.pipe(parser);
+  source.once("error", (error) => parser.destroy(error));
+  source.pipe(parser);
   let headers: readonly string[] | undefined;
   let rowNumber = 0;
   try {
@@ -118,7 +113,6 @@ async function validateDelimitedStream(
     return diagnostics.finish();
   } finally {
     source.destroy();
-    if (decodedSource !== source) decodedSource.destroy();
     parser.destroy();
   }
 }
@@ -146,9 +140,11 @@ function complete(
   issues: readonly ValidationIssue[],
   format?: DataValidationResult["format"],
   schema?: DataValidationResult["schema"],
+  text?: DelimitedTextInterpretation,
 ): DataValidationResult {
   const errors = grouped(issues, "error");
   return {
+    ...(text === undefined ? {} : { text }),
     valid: errors.length === 0,
     issues,
     errors,
@@ -542,12 +538,7 @@ export async function validateData(
   if (detection.format === "zip" || detection.format === "unknown") {
     await engine.preview(source, { limit: 1 });
   }
-  if (
-    ["csv", "tsv", "json", "ndjson"].includes(detection.format) &&
-    detection.encoding !== "utf-16le" &&
-    detection.encoding !== "utf-16be" &&
-    !(await validUtf8(detection.path))
-  )
+  if (["json", "ndjson"].includes(detection.format) && !(await validUtf8(detection.path)))
     return complete(
       [
         issue(
@@ -559,6 +550,30 @@ export async function validateData(
       ],
       detection.format,
     );
+
+  let text: DelimitedTextInterpretation | undefined;
+  if (detection.format === "csv" || detection.format === "tsv") {
+    try {
+      text = await resolveDelimitedText(detection, {
+        ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+        ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
+      });
+    } catch (error) {
+      if (!(error instanceof KlopsiError) || error.code !== "TEXT_ENCODING_UNDETECTED") throw error;
+      return complete(
+        [
+          issue(
+            "INVALID_ENCODING",
+            "error",
+            "The file is not valid UTF-8 and its text encoding cannot be detected.",
+            "Convert the source to UTF-8, or pass --encoding with the encoding the publisher used.",
+          ),
+        ],
+        detection.format,
+      );
+    }
+    issues.push(...delimitedTextWarnings(text));
+  }
 
   const extension = extname(detection.path).toLowerCase();
   if (
@@ -574,20 +589,27 @@ export async function validateData(
       ),
     );
 
-  if (detection.format === "csv" || detection.format === "tsv") {
-    const delimiter = detection.delimiter ?? (detection.format === "csv" ? "," : "\t");
-    const encoding = detection.encoding;
-    if (encoding === "windows-1250")
-      throw new KlopsiError({
-        code: "UNSUPPORTED_FORMAT",
-        message: "Windows-1250 text requires a PC-Axis reader.",
-        exitCode: EXIT_CODES.UNSUPPORTED,
-      });
+  if (text !== undefined) {
     try {
       issues.push(
-        ...(await validateDelimitedStream(detection.path, delimiter, encoding ?? "utf-8", limits)),
+        ...(await validateDelimitedStream(detection.path, text.delimiter, text.encoding, limits)),
       );
     } catch (error) {
+      if (error instanceof KlopsiError && error.code === "TEXT_ENCODING_MISMATCH")
+        return complete(
+          [
+            issue(
+              "INVALID_ENCODING",
+              "error",
+              error.message,
+              "Omit --encoding to detect the encoding, or pass the encoding the publisher used.",
+              { context: { encoding: text.encoding } },
+            ),
+          ],
+          detection.format,
+          undefined,
+          text,
+        );
       if (error instanceof KlopsiError) throw error;
       issues.push(
         issue(
@@ -697,7 +719,7 @@ export async function validateData(
     )
       throw error;
     if (issues.some((candidate) => candidate.severity === "error"))
-      return complete(issues, detection.format);
+      return complete(issues, detection.format, undefined, text);
     issues.push(
       issue(
         "PARSE_ERROR",
@@ -708,5 +730,5 @@ export async function validateData(
       ),
     );
   }
-  return complete(issues, detection.format, schema);
+  return complete(issues, detection.format, schema, text);
 }

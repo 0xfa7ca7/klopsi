@@ -1,7 +1,21 @@
 export { detectFormat } from "./detect.js";
 export { SUPPORTED_DATA_FORMATS } from "./types.js";
-export { decodeTextSample, detectTextEncoding, sniffDelimitedDialect } from "./text-decoding.js";
-export type { DelimitedDialect, TextEncoding } from "./text-decoding.js";
+export {
+  DELIMITER_NAMES,
+  SUPPORTED_TEXT_ENCODINGS,
+  decodeTextSample,
+  delimiterName,
+  detectTextEncoding,
+  sniffDelimitedDialect,
+} from "./text-decoding.js";
+export type {
+  DelimitedDialect,
+  DelimiterName,
+  SupportedTextEncoding,
+  TextEncoding,
+} from "./text-decoding.js";
+export { delimitedTextWarnings, resolveDelimitedText } from "./delimited-text.js";
+export type { DelimitedTextInterpretation, DelimitedTextOptions } from "./delimited-text.js";
 export { DEFAULT_ARCHIVE_LIMITS, extractArchiveEntry, inspectArchive } from "./archive.js";
 export type { ArchiveEntry, ArchiveInspection, ArchiveLimits } from "./archive.js";
 export { DEFAULT_XML_LIMITS, discoverXmlRecords, previewXml, writeXmlRowsAsNdjson } from "./xml.js";

@@ -20,6 +20,7 @@ Analyze tabular inputs with bounded read-only SQL or convert supported formats. 
 
 - Query or convert CSV, TSV, JSON, NDJSON, XLSX, Parquet, ZIP, XML, or dense PC-Axis only after inspection identifies usable tabular content.
 - Use a resolved `--entry`, `--record-path`, or `--sheet` whenever ZIP, XML, or XLSX input is ambiguous.
+- CSV/TSV encoding (byte-order mark, then valid UTF-8, otherwise Windows-1250) and delimiter (comma, semicolon, tab, or pipe) are detected and reported as `text` in the output; when a `TEXT_ENCODING_ASSUMED` warning appears and characters look wrong, or columns are split wrongly, retry with `--encoding` or `--delimiter`.
 - PC-Axis is input-only: convert it to CSV, TSV, JSON, NDJSON, XLSX, or Parquet, never to PC-Axis.
 - In staged PC-Axis rows, keep `__code` fields as strings and interpret a source-symbol null as `value IS NULL` with the original token in `value__symbol`; do not confuse it with numeric zero.
 
@@ -64,6 +65,8 @@ klopsi query <input> --sql <query> [options]
 | `--sheet <name>` | no | name | — | XLSX sheet name |
 | `--entry <path>` | no | path | — | ZIP data entry path |
 | `--record-path <path>` | no | path | — | XML record element path |
+| `--delimiter <name>` | no | `comma`, `semicolon`, `tab`, `pipe` | — | CSV/TSV field delimiter (default: detected) |
+| `--encoding <name>` | no | `utf-8`, `utf-16le`, `utf-16be`, `windows-1250`, `iso-8859-2`, `windows-1252` | — | CSV/TSV text encoding (default: detected) |
 | `--output <path>` | no | path | — | export bounded results (.csv, .tsv, .json, .ndjson) |
 | `--force` | no | — | — | replace an existing output |
 | `--allow-insecure-http` | no | — | — | allow HTTP for this invocation |
@@ -93,6 +96,8 @@ klopsi convert <input> --to <format> --output <path> [options]
 | `--sheet <name>` | no | name | — | XLSX sheet name |
 | `--entry <path>` | no | path | — | ZIP data entry path |
 | `--record-path <path>` | no | path | — | XML record element path |
+| `--delimiter <name>` | no | `comma`, `semicolon`, `tab`, `pipe` | — | CSV/TSV field delimiter (default: detected) |
+| `--encoding <name>` | no | `utf-8`, `utf-16le`, `utf-16be`, `windows-1250`, `iso-8859-2`, `windows-1252` | — | CSV/TSV text encoding (default: detected) |
 | `--force` | no | — | — | replace an existing regular destination |
 | `--spreadsheet-safe` | no | — | — | prefix formula-like string values |
 | `--allow-insecure-http` | no | — | — | allow HTTP for this invocation |

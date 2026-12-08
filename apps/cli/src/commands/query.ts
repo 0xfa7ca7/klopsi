@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import type { KlopsiClient } from "@klopsi/core";
 import type { CliContext } from "../context.js";
 import { manifestCommand } from "../command-manifest.js";
+import { textOptions, type TextCliOptions } from "../text-options.js";
 
 export function registerQueryCommand(
   program: Command,
@@ -22,7 +23,7 @@ export function registerQueryCommand(
         readonly force?: boolean;
         readonly allowInsecureHttp?: boolean;
         readonly allowPrivateNetwork?: boolean;
-      },
+      } & TextCliOptions,
     ) => {
       const global = program.opts() as {
         queryRowLimit?: number;
@@ -50,6 +51,7 @@ export function registerQueryCommand(
           ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
           ...(options.entry === undefined ? {} : { entry: options.entry }),
           ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+          ...textOptions(options),
           ...(options.output === undefined ? {} : { output: options.output }),
           force: options.force ?? false,
           allowInsecureHttp: options.allowInsecureHttp ?? false,
@@ -67,6 +69,7 @@ export function registerQueryCommand(
           source: result.source,
           durationMs: result.durationMs,
           cache: result.cache,
+          ...(result.text === undefined ? {} : { text: result.text }),
           ...(result.warnings.length === 0 ? {} : { warnings: result.warnings }),
           ...(result.output === undefined
             ? {}

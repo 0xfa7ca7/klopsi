@@ -155,10 +155,11 @@ DATA=1 ".";`,
     expect(result.issues.filter((issue) => issue.code === "FORMULA_LIKE_VALUE")).toHaveLength(4);
   });
 
-  it("reports delimiter mismatches and invalid UTF-8 encoding", async () => {
+  it("reports delimiter mismatches and undetectable text encoding", async () => {
     const delimiter = await fixture("a\tb\n1\t2\n", "wrong.csv");
     const invalid = await fixture("placeholder", "invalid.csv");
-    await writeFile(invalid, Buffer.from([0x61, 0x2c, 0x62, 0x0a, 0xff, 0x2c, 0x32]));
+    // Not UTF-8, and the NUL byte rules out a legacy single-byte code page.
+    await writeFile(invalid, Buffer.from([0x61, 0x2c, 0x62, 0x0a, 0xff, 0x00, 0x2c, 0x32]));
 
     await expect(engine.validate(delimiter)).resolves.toMatchObject({
       issues: expect.arrayContaining([expect.objectContaining({ code: "DELIMITER_MISMATCH" })]),

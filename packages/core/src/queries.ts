@@ -2,7 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { open, rm } from "node:fs/promises";
 import { extname, resolve } from "node:path";
-import { type DataInput, type DataRow, type QueryResult } from "@klopsi/data-engine";
+import {
+  type DataInput,
+  type DataRow,
+  type DelimitedTextInterpretation,
+  type QueryResult,
+} from "@klopsi/data-engine";
 import { EXIT_CODES, KlopsiError } from "@klopsi/domain";
 import { publishArtifactPair, type PairPublicationOptions } from "@klopsi/storage";
 import type { DataResolutionOptions, DataService } from "./data.js";
@@ -31,6 +36,7 @@ export interface QueryServiceResult extends QueryResult {
   readonly durationMs: number;
   readonly cache: QueryCacheMetadata;
   readonly warnings: readonly QueryDatabaseWarning[];
+  readonly text?: DelimitedTextInterpretation;
   readonly output?: string;
   readonly provenancePath?: string;
 }
@@ -88,6 +94,7 @@ async function publishQueryOutput(
   columns: readonly string[],
   force: boolean,
   publicationOptions: PairPublicationOptions = {},
+  text?: DelimitedTextInterpretation,
 ) {
   const destination = resolve(output);
   const temp = `${destination}.tmp-${process.pid}-${randomUUID()}`;
@@ -112,7 +119,17 @@ async function publishQueryOutput(
           operation: "query",
           timestamp: new Date().toISOString(),
           inputSha256: sourceDigest.sha256,
-          details: { sql },
+          details: {
+            sql,
+            ...(text === undefined
+              ? {}
+              : {
+                  sourceEncoding: text.encoding,
+                  sourceEncodingSource: text.encodingSource,
+                  sourceDelimiter: text.delimiter,
+                  sourceDelimiterSource: text.delimiterSource,
+                }),
+          },
         },
       ],
     };
@@ -157,6 +174,8 @@ export class QueryService {
         {
           ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
           ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+          ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+          ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
           ...(options.signal === undefined ? {} : { signal: options.signal }),
         },
         operation,
@@ -179,6 +198,8 @@ export class QueryService {
         ...(options.threads === undefined ? {} : { threads: options.threads }),
         ...(options.sheet === undefined ? {} : { sheet: options.sheet }),
         ...(options.recordPath === undefined ? {} : { recordPath: options.recordPath }),
+        ...(options.encoding === undefined ? {} : { encoding: options.encoding }),
+        ...(options.delimiter === undefined ? {} : { delimiter: options.delimiter }),
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       });
       const sourceName = resolve(sourcePath(source));
@@ -193,6 +214,7 @@ export class QueryService {
               result.columns,
               options.force ?? false,
               this.publicationOptions,
+              result.text,
             );
       return {
         ...result,

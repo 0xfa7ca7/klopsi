@@ -101,6 +101,12 @@ describe("QueryDatabaseCache", () => {
       value: "opened",
       cache: { status: "miss", kind: "duckdb-stage" },
       warnings: [],
+      text: {
+        encoding: "utf-8",
+        encodingSource: "content",
+        delimiter: ",",
+        delimiterSource: "content",
+      },
     });
     expect(stageCount()).toBe(1);
     await expect(access(leasedPath)).rejects.toMatchObject({ code: "ENOENT" });
