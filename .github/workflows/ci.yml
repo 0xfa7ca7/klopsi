@@ -12,9 +12,10 @@ permissions:
   contents: read
 
 # A newer push to the same pull request replaces its run. Runs for main and release tags
-# are never cancelled, because the release workflow binds to a completed push run.
+# each get their own group (the commit SHA), so they are never cancelled or superseded:
+# the release workflow binds to a completed push run.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

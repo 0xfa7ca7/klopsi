@@ -146,6 +146,9 @@ describe("clean CI and release contract", () => {
       '\non:\n  push:\n    branches: [main]\n    tags: ["v*"]\n  pull_request:\n    branches: [main]\n',
     );
     expect(ci).not.toContain("github.base_ref");
+    expect(ci).toContain(
+      "group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}",
+    );
     expect(ci).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
   });
 
