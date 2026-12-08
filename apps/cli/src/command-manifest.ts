@@ -1,7 +1,7 @@
 import { duckDbMemoryLimitBytes } from "@klopsi/domain";
 import { Argument, Command, InvalidArgumentError, Option } from "commander";
 
-type ParserKind = "positive" | "nonnegative" | "collect" | "duckdb-memory";
+type ParserKind = "positive" | "nonnegative" | "http-retries" | "collect" | "duckdb-memory";
 
 export interface CommandOptionManifest {
   readonly flags: string;
@@ -87,6 +87,9 @@ export const GLOBAL_OPTION_MANIFEST: readonly CommandOptionManifest[] = [
   option("--cache-dir <path>", "override cache directory"),
   option("--download-dir <path>", "override download directory"),
   option("--http-timeout-ms <number>", "HTTP timeout in milliseconds", { parser: "positive" }),
+  option("--http-retries <number>", "retries for transient download failures (0 disables)", {
+    parser: "http-retries",
+  }),
   option("--max-download-bytes <number>", "maximum download size", { parser: "positive" }),
   option("--preview-row-limit <number>", "preview row limit", { parser: "positive" }),
   option("--query-row-limit <number>", "query row limit", { parser: "positive" }),
@@ -252,9 +255,21 @@ export const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
     "Run one sandboxed read-only query over tabular data",
     [argument("<input>", "local path or canonical resource reference")],
     [
-      option("--sql <query>", "one SELECT, WITH ... SELECT, or VALUES statement", {
-        mandatory: true,
-      }),
+      option(
+        "--sql <query>",
+        "one SELECT, WITH ... SELECT, or VALUES statement (or use --sql-file)",
+        { conflicts: ["sqlFile"] },
+      ),
+      option(
+        "--sql-file <path>",
+        "read the statement from a UTF-8 file, or stdin with - (or use --sql)",
+        { conflicts: ["sql"] },
+      ),
+      option(
+        "--param <name=value>",
+        "bind a $name placeholder (repeatable; typed name:type=value with int, double, bool, or date)",
+        { parser: "collect", defaultValue: [] },
+      ),
       option("--limit <rows>", "maximum returned rows", { parser: "positive" }),
       option("--timeout-ms <milliseconds>", "hard query deadline", { parser: "positive" }),
       option("--sheet <name>", "XLSX sheet name"),
@@ -263,6 +278,19 @@ export const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
       ...TEXT_OPTIONS,
       option("--output <path>", "export bounded results (.csv, .tsv, .json, .ndjson)"),
       option("--force", "replace an existing output"),
+      ...NETWORK_OPTIONS,
+    ],
+  ),
+  leaf(
+    "profile",
+    "Summarize per-column statistics for tabular data",
+    [argument("<input>", "local path or canonical resource reference")],
+    [
+      option("--timeout-ms <milliseconds>", "hard profile deadline", { parser: "positive" }),
+      option("--sheet <name>", "XLSX sheet name"),
+      option("--entry <path>", "ZIP data entry path"),
+      option("--record-path <path>", "XML record element path"),
+      ...TEXT_OPTIONS,
       ...NETWORK_OPTIONS,
     ],
   ),
@@ -423,6 +451,15 @@ function parseNonnegative(value: string): number {
   return parsed;
 }
 
+const MAX_HTTP_RETRIES = 10;
+
+function parseHttpRetries(value: string): number {
+  const parsed = parseNonnegative(value);
+  if (parsed > MAX_HTTP_RETRIES)
+    throw new InvalidArgumentError(`must be at most ${MAX_HTTP_RETRIES}`);
+  return parsed;
+}
+
 function collect(value: string, previous: readonly string[]): readonly string[] {
   return [...previous, value];
 }
@@ -441,6 +478,7 @@ function commanderOption(specification: CommandOptionManifest): Option {
   if (specification.mandatory === true) result = result.makeOptionMandatory();
   if (specification.parser === "positive") result = result.argParser(parsePositive);
   if (specification.parser === "nonnegative") result = result.argParser(parseNonnegative);
+  if (specification.parser === "http-retries") result = result.argParser(parseHttpRetries);
   if (specification.parser === "collect") result = result.argParser(collect);
   if (specification.parser === "duckdb-memory") result = result.argParser(parseDuckDbMemory);
   if (specification.defaultValue !== undefined) result = result.default(specification.defaultValue);

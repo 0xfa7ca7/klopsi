@@ -33,6 +33,7 @@ describe("delimited text CLI options", () => {
       "validate",
       "convert",
       "query",
+      "profile",
       "duckdb open",
     ]);
     for (const path of commands)

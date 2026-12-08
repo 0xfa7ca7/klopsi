@@ -263,11 +263,12 @@ export const AGENT_SKILLS: readonly AgentSkillDefinition[] = [
     kind: "command",
     name: "klopsi-analysis",
     description:
-      "Use when querying or converting bounded data, including ZIP, XML, JSON, XLSX, Parquet, or query exports.",
-    commands: ["query", "convert"],
-    purpose: "Analyze tabular inputs with bounded read-only SQL or convert supported formats.",
+      "Use when profiling, querying, or converting bounded data, including ZIP, XML, JSON, XLSX, Parquet, or query exports.",
+    commands: ["profile", "query", "convert"],
+    purpose:
+      "Profile columns, analyze tabular inputs with bounded read-only SQL, or convert supported formats.",
     workflows: [
-      "Preview and validate input before running a bounded query.",
+      "Preview and validate input, then run `klopsi profile` to learn column types, nulls, and ranges before writing a bounded query.",
       "Convert an input and then verify the generated provenance record.",
     ],
     capabilities: [
@@ -283,11 +284,24 @@ export const AGENT_SKILLS: readonly AgentSkillDefinition[] = [
         ],
       },
       {
+        id: "column-profile",
+        title: "Profile columns before querying",
+        instructions: [
+          "Run `klopsi profile <input> --json` to get one row per staged column with `type`, `count`, `nullCount`, `nullPercent`, `distinctApprox`, `min`, `max`, and numeric `mean` and `stddev`.",
+          "Use the reported column names and DuckDB types to write correctly quoted SQL; `min` and `max` are text so large integers stay exact, capped at 256 characters with `minTruncated`/`maxTruncated` flags, and `distinctApprox` is an estimate.",
+          "For FLOAT and DOUBLE columns, `mean` and `stddev` exclude NaN, infinities, and magnitudes of 1e150 or more; query those values directly when they matter.",
+          "Profile shares query staging, cache, and time, memory, and thread bounds; it accepts the same `--sheet`, `--entry`, and `--record-path` selectors and the same CSV/TSV `--delimiter` and `--encoding` overrides, reports the detected `text` interpretation in metadata, and fails with exit 7 on timeout or cancellation.",
+        ],
+      },
+      {
         id: "bounded-query",
         title: "Run bounded read-only SQL",
         instructions: [
           "Use one read-only `SELECT`, `WITH ... SELECT`, or `VALUES` statement, with an explicit `--limit` and a suitable timeout.",
           "Keep global query row, time, memory, and thread bounds appropriate to the requested result; correct exit 7 rather than retrying the same query.",
+          "Never splice user-supplied values into SQL text; write `$name` placeholders and pass each value with repeatable `--param name=value`, or `name:int=`, `name:double=`, `name:bool=`, `name:date=` for typed values.",
+          "Put long or multi-line SQL in a UTF-8 file and pass `--sql-file <path>` (or `--sql-file -` for piped stdin) instead of shell-quoting it with `--sql`; use exactly one of the two.",
+          "Treat exit 2 `QUERY_PARAM_*` errors as an argument mismatch: supply every placeholder listed in `context.missing`, drop names in `context.unused`, and correct invalid typed values.",
         ],
       },
       {
@@ -946,7 +960,8 @@ Do not pass \`/klopsi\`, \`@klopsi\`, or \`$klopsi\` to the shell. Those are hos
 
 1. Search with a bounded result set, inspect the selected dataset and resource, then preview and validate the chosen input.
 2. Download it to a new destination when local processing is needed; then use \`--offline\` for the local validation, query, conversion, and provenance steps.
-3. Keep queries read-only and bounded, authorize any overwrite, and run \`provenance verify\` for important outputs.
+3. Run \`klopsi profile\` to learn column types, null rates, and value ranges before writing SQL.
+4. Keep queries read-only and bounded, authorize any overwrite, and run \`provenance verify\` for important outputs.
 
 ### ${definition.workflows[1]}
 

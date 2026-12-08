@@ -383,6 +383,8 @@ interface DownloadLimits {
   readonly maxRedirects?: number;
   readonly headersTimeoutMs?: number;
   readonly bodyTimeoutMs?: number;
+  /** Additional attempts after transient failures; defaults to 2, and 0 disables retries. */
+  readonly retries?: number;
 }
 interface DownloadInput {
   readonly url: string;
@@ -401,12 +403,16 @@ interface DownloadResult {
   readonly bytes: number;
   readonly mediaType?: string;
   readonly sha256: string;
+  /** Network attempts used, including the successful one. */
+  readonly attempts?: number;
 }
 interface ProbeResult {
   readonly finalUrl: string;
   readonly redirectChain: readonly string[];
   readonly status: number;
   readonly headers: Readonly<Record<string, string | readonly string[]>>;
+  /** Network attempts used, including the final one. */
+  readonly attempts?: number;
 }
 interface ResourceDownloadOptions {
   readonly providerId?: string;
@@ -607,8 +613,17 @@ interface ConversionServiceOptions extends DataResolutionOptions {
 declare class ConversionService {
   convert(input: string, options: ConversionServiceOptions): Promise<EngineConversionResult>;
 }
+/** Named query parameter types; values are bound to `$name` placeholders, never interpolated. */
+export type QueryParameterType = "varchar" | "int" | "double" | "bool" | "date";
+export interface QueryParameter {
+  readonly name: string;
+  readonly type: QueryParameterType;
+  /** Exact text value; `int`, `double`, `bool`, and `date` values are validated before binding. */
+  readonly value: string;
+}
 interface QueryServiceOptions extends DataResolutionOptions {
   readonly sql: string;
+  readonly parameters?: readonly QueryParameter[];
   readonly limit?: number;
   readonly timeoutMs?: number;
   readonly memoryLimit?: string;
@@ -624,6 +639,7 @@ interface QueryServiceResult {
   readonly returnedCount: number;
   readonly truncated: boolean;
   readonly sql: string;
+  readonly parameters?: readonly QueryParameter[];
   readonly source: string;
   readonly durationMs: number;
   readonly cache: QueryCacheMetadata;
@@ -647,8 +663,42 @@ export interface DuckDbCachePolicy {
   readonly maxBytes: number;
   readonly ttlMs: number;
 }
+export interface ColumnProfile {
+  readonly column: string;
+  readonly type: string;
+  readonly count: number;
+  readonly nullCount: number;
+  readonly nullPercent: number | null;
+  readonly distinctApprox: number;
+  readonly min: string | null;
+  readonly minTruncated: boolean;
+  readonly max: string | null;
+  readonly maxTruncated: boolean;
+  readonly mean: number | null;
+  readonly stddev: number | null;
+}
+export interface ProfileServiceOptions extends DataResolutionOptions {
+  readonly timeoutMs?: number;
+  readonly memoryLimit?: string;
+  readonly threads?: number;
+  readonly sheet?: string;
+  readonly recordPath?: string;
+  readonly signal?: AbortSignal;
+}
+export interface ProfileServiceResult {
+  readonly columns: readonly ColumnProfile[];
+  readonly source: string;
+  readonly columnCount: number;
+  readonly rowCount: number;
+  readonly durationMs: number;
+  readonly cache: QueryCacheMetadata;
+  readonly warnings: readonly QueryDatabaseWarning[];
+  /** How a CSV/TSV input was decoded and split; absent for other formats. */
+  readonly text?: DelimitedTextInterpretation;
+}
 declare class QueryService {
   execute(input: string, options: QueryServiceOptions): Promise<QueryServiceResult>;
+  profile(input: string, options: ProfileServiceOptions): Promise<ProfileServiceResult>;
 }
 
 export type WfsVersion = "2.0.0" | "1.1.0" | "1.0.0";

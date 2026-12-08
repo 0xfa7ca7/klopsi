@@ -245,6 +245,169 @@ describe("CSV encoding and delimiter handling in the CLI", () => {
     expect(repeated).toMatchObject({ exitCode: 0, json: { meta: { cache: { status: "hit" } } } });
   });
 
+  it("profiles a Windows-1250 semicolon file exactly as query reads it", async () => {
+    const first = await cli(["profile", legacy, "--json"]);
+    const second = await cli(["profile", legacy, "--json"]);
+
+    expect(first).toMatchObject({
+      exitCode: 0,
+      json: {
+        data: [
+          { column: "id", count: 2, min: "1", max: "2" },
+          { column: "obcina", count: 2, min: "Škofja Loka", max: "Žalec" },
+          { column: "opis", count: 2, min: "Črnomelj", max: "čšž; ČŠŽ" },
+          { column: "znesek", count: 2 },
+        ],
+        meta: {
+          columnCount: 4,
+          rowCount: 2,
+          text: DETECTED,
+          warnings: [{ code: "TEXT_ENCODING_ASSUMED" }],
+        },
+      },
+    });
+    expect(first.stderr).toContain("warning [TEXT_ENCODING_ASSUMED]");
+    expect(second).toMatchObject({
+      exitCode: 0,
+      json: {
+        data: (first.json as { data: unknown }).data,
+        meta: { cache: { status: "hit" }, text: DETECTED },
+      },
+    });
+  });
+
+  it("shares one cached stage between profile and query for the same interpretation", async () => {
+    const shared = join(home, "shared.csv");
+    await writeFile(shared, cp1250(ROWS.replace("Žalec", "Šentjur")));
+
+    await expect(cli(["profile", shared, "--json"])).resolves.toMatchObject({
+      exitCode: 0,
+      json: { meta: { cache: { status: "miss" }, text: DETECTED } },
+    });
+    await expect(
+      cli(["query", shared, "--sql", "SELECT obcina FROM data ORDER BY id", "--json"]),
+    ).resolves.toMatchObject({
+      exitCode: 0,
+      json: {
+        data: [{ obcina: "Škofja Loka" }, { obcina: "Šentjur" }],
+        meta: { cache: { status: "hit" }, text: DETECTED },
+      },
+    });
+  });
+
+  it("applies --delimiter and --encoding overrides to profile with separate stages", async () => {
+    // Distinct bytes, so no stage built by the query tests can be reused here.
+    const fresh = join(home, "profile-override.csv");
+    await writeFile(fresh, ROWS.replace("Žalec", "Žiri"));
+    const detected = await cli(["profile", fresh, "--json"]);
+    const overridden = await cli(["profile", fresh, "--delimiter", "comma", "--json"]);
+    const repeated = await cli(["profile", fresh, "--delimiter", "comma", "--json"]);
+
+    expect(detected).toMatchObject({
+      exitCode: 0,
+      stderr: "",
+      json: {
+        meta: { columnCount: 4, text: { encoding: "utf-8", encodingSource: "content" } },
+      },
+    });
+    expect(overridden).toMatchObject({
+      exitCode: 0,
+      json: {
+        meta: {
+          cache: { status: "miss" },
+          text: { delimiter: ",", delimiterSource: "override" },
+        },
+      },
+    });
+    expect((overridden.json as { meta: { columnCount: number } }).meta.columnCount).not.toBe(4);
+    expect(repeated).toMatchObject({ exitCode: 0, json: { meta: { cache: { status: "hit" } } } });
+
+    await expect(
+      cli(["profile", legacy, "--encoding", "windows-1250", "--delimiter", "semicolon", "--json"]),
+    ).resolves.toMatchObject({
+      exitCode: 0,
+      stderr: "",
+      json: {
+        data: [{ column: "id" }, { column: "obcina", max: "Žalec" }, {}, {}],
+        meta: {
+          text: {
+            encoding: "windows-1250",
+            encodingSource: "override",
+            delimiter: ";",
+            delimiterSource: "override",
+          },
+        },
+      },
+    });
+    await expect(cli(["profile", legacy, "--encoding", "utf-8", "--json"])).resolves.toMatchObject({
+      exitCode: 6,
+      json: { error: { code: "TEXT_ENCODING_MISMATCH" } },
+    });
+    const rejected = await cli(["profile", legacy, "--delimiter", "#", "--json"]);
+    expect(rejected.exitCode).not.toBe(0);
+    expect(rejected.stderr + rejected.stdout).toMatch(/semicolon/u);
+  });
+
+  it("binds --param and reads --sql-file against a Windows-1250 semicolon file", async () => {
+    const sqlFile = join(home, "by-municipality.sql");
+    await writeFile(sqlFile, "SELECT id, opis FROM data WHERE obcina = $obcina\n");
+    const exported = join(home, "by-municipality.json");
+
+    await expect(
+      cli(["query", legacy, "--sql-file", sqlFile, "--param", "obcina=Škofja Loka", "--json"]),
+    ).resolves.toMatchObject({
+      exitCode: 0,
+      json: {
+        data: [{ id: "1", opis: "čšž; ČŠŽ" }],
+        meta: {
+          parameters: [{ name: "obcina", type: "varchar", value: "Škofja Loka" }],
+          text: DETECTED,
+          warnings: [{ code: "TEXT_ENCODING_ASSUMED" }],
+        },
+      },
+    });
+    await expect(
+      cli([
+        "query",
+        legacy,
+        "--encoding",
+        "windows-1250",
+        "--delimiter",
+        "semicolon",
+        "--sql",
+        "SELECT obcina FROM data WHERE CAST(id AS BIGINT) >= $min ORDER BY id",
+        "--param",
+        "min:int=2",
+        "--output",
+        exported,
+        "--json",
+      ]),
+    ).resolves.toMatchObject({
+      exitCode: 0,
+      stderr: "",
+      json: {
+        data: [{ obcina: "Žalec" }],
+        meta: {
+          parameters: [{ name: "min", type: "int" }],
+          text: {
+            encoding: "windows-1250",
+            encodingSource: "override",
+            delimiterSource: "override",
+          },
+        },
+      },
+    });
+    const provenance = JSON.parse(await readFile(`${exported}.provenance.json`, "utf8")) as {
+      transformations: { details: Record<string, unknown> }[];
+    };
+    expect(provenance.transformations[0]?.details).toMatchObject({
+      parameters: [{ name: "min", type: "int" }],
+      sourceEncoding: "windows-1250",
+      sourceEncodingSource: "override",
+      sourceDelimiter: ";",
+    });
+  });
+
   it("fails with a typed, actionable error instead of an internal error", async () => {
     const wrongEncoding = await cli([
       "query",
@@ -348,5 +511,14 @@ describe("CSV encoding and delimiter handling in the CLI", () => {
         "--json",
       ]),
     ).resolves.toMatchObject({ exitCode: 0, json: { data: [{ n: 2 }], meta: { text: DETECTED } } });
+    await expect(
+      cli(["profile", "opsi:resource:resource-zip", ...NETWORK, "--json"]),
+    ).resolves.toMatchObject({
+      exitCode: 0,
+      json: {
+        data: [{ column: "id" }, { column: "obcina", min: "Škofja Loka" }, {}, {}],
+        meta: { rowCount: 2, text: DETECTED, warnings: [{ code: "TEXT_ENCODING_ASSUMED" }] },
+      },
+    });
   });
 });

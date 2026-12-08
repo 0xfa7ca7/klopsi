@@ -139,6 +139,19 @@ describe("clean CI and release contract", () => {
     expect(ci).toContain('EXPECTED_LIBC==="glibc"&&!facts.glibc');
   });
 
+  it("limits pull requests into development to the quality gate", async () => {
+    const ci = await text(".github/workflows/ci.yml");
+    expect(ci).toMatch(/push:\n\s+branches: \[main\]\n\s+tags: \["v\*"\]\n\s+pull_request:\n/u);
+    const fullMatrixOnly = "if: github.event_name == 'push' || github.base_ref == 'main'";
+    for (const job of ["zsh-completion", "exact-install", "current-node-advisory"]) {
+      const body = ci.slice(ci.indexOf(`\n  ${job}:\n`)).split(/\n {2}[a-z-]+:\n/u)[1] ?? "";
+      expect(body).toContain(fullMatrixOnly);
+    }
+    const quality = ci.slice(ci.indexOf("\n  quality:\n"), ci.indexOf("\n  zsh-completion:\n"));
+    expect(quality).not.toContain("if: github");
+    expect(ci).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
+  });
+
   it("binds release bytes to the protected tag and creates GitHub Release assets", async () => {
     const release = await text(".github/workflows/release.yml");
     expect(release).toContain("environment: npm");
@@ -168,6 +181,18 @@ describe("clean CI and release contract", () => {
     expect(release).toContain('test -z "$BOOTSTRAP_NPM_TOKEN"');
     expect(release).toContain("NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}");
     expect(release).not.toContain("pnpm build");
+  });
+
+  it("resumes a release rerun only when npm and GitHub already hold the canonical bytes", async () => {
+    const release = await text(".github/workflows/release.yml");
+    expect(release).toContain('if [ "$PUBLISHED_INTEGRITY" != "$EXPECTED_INTEGRITY" ]; then');
+    expect(release).toContain('echo "ALREADY_PUBLISHED=true" >> "$GITHUB_ENV"');
+    expect(release).toContain("grep -q E404 /tmp/npm-view-error");
+    expect(release.match(/if: env\.ALREADY_PUBLISHED != 'true'/gu)).toHaveLength(2);
+    expect(release).toContain("for attempt in $(seq 1 60); do");
+    expect(release).toContain("retry integrity_matches");
+    expect(release).toContain('gh release download "$GITHUB_REF_NAME" --dir existing');
+    expect(release).toContain("sha256sum --check expected.sha256");
   });
 
   it("keeps Node 24-compatible third-party actions pinned exactly", async () => {
