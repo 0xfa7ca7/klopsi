@@ -249,10 +249,10 @@ beforeAll(async () => {
     cwd: resolve(process.cwd(), "apps/cli"),
     maxBuffer: 10 * 1024 * 1024,
   });
-  const result = JSON.parse(packed.stdout) as Array<{
-    filename: string;
-    files: Array<{ path: string; mode: number }>;
-  }>;
+  type PackResult = { filename: string; files: Array<{ path: string; mode: number }> };
+  // npm 11 prints an array of results; npm 12 prints an object keyed by package name.
+  const parsed = JSON.parse(packed.stdout) as PackResult[] | Record<string, PackResult>;
+  const result = Array.isArray(parsed) ? parsed : Object.values(parsed);
   tarball = join(packDestination, result[0]?.filename ?? "missing.tgz");
   files = result[0]?.files ?? [];
   if (process.env.KLOPSI_PACK_DESTINATION !== undefined)
