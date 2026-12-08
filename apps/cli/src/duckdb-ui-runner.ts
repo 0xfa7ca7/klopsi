@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { EXIT_CODES, KlopsiError } from "@klopsi/domain";
 
-export const DUCKDB_CLI_VERSION = "1.5.4";
+export const DUCKDB_CLI_VERSION = "2.0.1";
 
 const MAX_VERSION_BYTES = 4 * 1024;
 const MAX_INSTALLER_BYTES = 1024 * 1024;

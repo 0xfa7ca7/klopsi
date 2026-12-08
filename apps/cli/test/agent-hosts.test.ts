@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { PINNED_GLOBAL_AGENT_IDS, PinnedAgentHostRegistry } from "../src/agent-hosts.js";
 
 describe("pinned agent host registry", () => {
-  it("tracks every globally installable profile in skills 1.5.19", () => {
-    expect(PINNED_GLOBAL_AGENT_IDS).toHaveLength(71);
+  it("tracks every globally installable profile in skills 1.10.1", () => {
+    expect(PINNED_GLOBAL_AGENT_IDS).toHaveLength(77);
     expect(PINNED_GLOBAL_AGENT_IDS).toEqual(
       expect.arrayContaining(["claude-code", "codex", "gemini-cli", "cursor", "universal"]),
     );
