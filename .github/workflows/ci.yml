@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request replaces its run. Runs for main and release tags
+# are never cancelled, because the release workflow binds to a completed push run.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -58,6 +64,8 @@ jobs:
           if-no-files-found: error
 
   zsh-completion:
+    # Pull requests into development run the quality gate only; the full matrix runs for main and tags.
+    if: github.event_name == 'push' || github.base_ref == 'main'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -73,6 +81,8 @@ jobs:
 
   exact-install:
     needs: quality
+    # Pull requests into development run the quality gate only; the full matrix runs for main and tags.
+    if: github.event_name == 'push' || github.base_ref == 'main'
     strategy:
       fail-fast: false
       matrix:
@@ -127,6 +137,8 @@ jobs:
           node -e "import('klopsi/sdk').then(x=>console.log({sdk:!!x.KlopsiClient}))"
 
   current-node-advisory:
+    # Pull requests into development run the quality gate only; the full matrix runs for main and tags.
+    if: github.event_name == 'push' || github.base_ref == 'main'
     continue-on-error: true
     runs-on: ubuntu-latest
     steps:
