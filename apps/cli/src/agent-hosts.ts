@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 
-// Keep this registry synchronized with the globally installable profiles in skills@1.5.19.
+// Keep this registry synchronized with the globally installable profiles in skills@1.10.1.
 // Eve and PromptScript are intentionally excluded because the pinned installer declares no
 // global skill directory for them.
 export const PINNED_GLOBAL_AGENT_IDS = [
@@ -32,21 +32,25 @@ export const PINNED_GLOBAL_AGENT_IDS = [
   "droid",
   "firebender",
   "forgecode",
+  "fx",
   "gemini-cli",
   "github-copilot",
   "goose",
+  "grok",
   "hermes-agent",
   "inference-sh",
   "jazz",
   "junie",
   "iflow-cli",
   "kilo",
+  "kimchi",
   "kimi-code-cli",
   "kiro-cli",
   "kode",
   "lingma",
   "loaf",
   "mcpjam",
+  "minimax-code",
   "mistral-vibe",
   "moxby",
   "mux",
@@ -54,6 +58,7 @@ export const PINNED_GLOBAL_AGENT_IDS = [
   "openhands",
   "ona",
   "pi",
+  "posit-assistant",
   "qoder",
   "qoder-cn",
   "qwen-code",
@@ -61,6 +66,7 @@ export const PINNED_GLOBAL_AGENT_IDS = [
   "reasonix",
   "rovodev",
   "roo",
+  "sarvam-code",
   "tabnine-cli",
   "terramind",
   "tinycloud",
@@ -169,12 +175,16 @@ function markers(id: PinnedGlobalAgentId, context: AgentHostDetectionContext): r
       return [join(home, ".firebender")];
     case "forgecode":
       return [join(home, ".forge")];
+    case "fx":
+      return [join(home, ".fx")];
     case "gemini-cli":
       return [join(home, ".gemini")];
     case "github-copilot":
       return [join(home, ".copilot")];
     case "goose":
       return [join(configHome, "goose")];
+    case "grok":
+      return [configuredHome(env.GROK_HOME, join(home, ".grok"))];
     case "hermes-agent":
       return [configuredHome(env.HERMES_HOME, join(home, ".hermes"))];
     case "inference-sh":
@@ -186,7 +196,9 @@ function markers(id: PinnedGlobalAgentId, context: AgentHostDetectionContext): r
     case "iflow-cli":
       return [join(home, ".iflow")];
     case "kilo":
-      return [join(home, ".kilocode")];
+      return [join(home, ".kilo"), join(home, ".kilocode")];
+    case "kimchi":
+      return [join(home, ".config", "kimchi")];
     case "kimi-code-cli":
       return [join(home, ".kimi-code"), join(home, ".kimi")];
     case "kiro-cli":
@@ -199,6 +211,8 @@ function markers(id: PinnedGlobalAgentId, context: AgentHostDetectionContext): r
       return [join(home, ".loaf")];
     case "mcpjam":
       return [join(home, ".mcpjam")];
+    case "minimax-code":
+      return [join(home, ".minimax"), "/Applications/MiniMax Code.app"];
     case "mistral-vibe":
       return [configuredHome(env.VIBE_HOME, join(home, ".vibe"))];
     case "moxby":
@@ -213,6 +227,8 @@ function markers(id: PinnedGlobalAgentId, context: AgentHostDetectionContext): r
       return [join(home, ".ona")];
     case "pi":
       return [join(home, ".pi", "agent")];
+    case "posit-assistant":
+      return [join(home, ".posit", "assistant"), join(home, ".positai")];
     case "qoder":
       return [join(home, ".qoder")];
     case "qoder-cn":
@@ -221,12 +237,23 @@ function markers(id: PinnedGlobalAgentId, context: AgentHostDetectionContext): r
       return [join(home, ".qwen")];
     case "replit":
       return [join(cwd, ".replit")];
-    case "reasonix":
-      return [join(home, ".reasonix")];
+    case "reasonix": {
+      const configured = env.REASONIX_HOME?.trim();
+      if (configured !== undefined && configured.length > 0) {
+        return [configured];
+      }
+      const appData = env.APPDATA?.trim();
+      return [
+        join(home, ".reasonix"),
+        ...(appData === undefined || appData.length === 0 ? [] : [join(appData, "reasonix")]),
+      ];
+    }
     case "rovodev":
       return [join(home, ".rovodev")];
     case "roo":
       return [join(home, ".roo")];
+    case "sarvam-code":
+      return [configuredHome(env.SARVAM_HOME, join(home, ".sarvam"))];
     case "tabnine-cli":
       return [join(home, ".tabnine")];
     case "terramind":

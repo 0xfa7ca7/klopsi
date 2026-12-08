@@ -58,7 +58,7 @@ class FileReader implements Reader {
     return this.length;
   }
 
-  async read(offset: number, size: number): Promise<Uint8Array> {
+  async read(offset: number, size: number): Promise<Uint8Array<ArrayBuffer>> {
     const bytes = new Uint8Array(size);
     const { bytesRead } = await (await this.handle).read(bytes, 0, size, offset);
     return bytes.subarray(0, bytesRead);
