@@ -7,7 +7,7 @@ description: "Use when profiling, querying, or converting bounded data, includin
 
 > **Prerequisite:** Read [klopsi-shared](../klopsi-shared/SKILL.md) before executing these commands.
 
-Profile columns, analyze tabular inputs with bounded read-only SQL, or convert supported formats. Generated for `klopsi` 0.0.3.
+Profile columns, analyze tabular inputs with bounded read-only SQL, or convert supported formats. Generated for `klopsi` 0.0.4.
 
 ## Workflow
 

@@ -7,7 +7,7 @@ description: "Use when inspecting or verifying KLOPSI artifact provenance, trans
 
 > **Prerequisite:** Read [klopsi-shared](../klopsi-shared/SKILL.md) before executing these commands.
 
-Inspect recorded lineage and verify an artifact against its digest. Generated for `klopsi` 0.0.3.
+Inspect recorded lineage and verify an artifact against its digest. Generated for `klopsi` 0.0.4.
 
 ## Workflow
 
